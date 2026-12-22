@@ -1,0 +1,26 @@
+import type { Message } from "./parsers/whatsapp.ts";
+
+export type Selected = Pick<Message,"sequence"|"text"|"sender"|"originalTimestamp">;
+
+export function selectedText(messages: Iterable<Selected>, names:boolean, times:boolean) {
+  return Array.from(messages).sort((a,b)=>a.sequence-b.sequence).map(m=>{
+    const time = times && m.originalTimestamp ? "["+m.originalTimestamp+"] " : "";
+    const author = names && m.sender ? m.sender+": " : "";
+    return time+author+m.text;
+  }).join("\n\n");
+}
+
+// Pass only text to the native picker. Cancelling is never consent to copy.
+export async function sendText(text:string, share:boolean, device:Navigator = navigator) {
+  if (share && device.share && (!device.canShare || device.canShare({text}))) {
+    try {
+      await device.share({text});
+      return "Shared";
+    } catch (error) {
+      if (error instanceof DOMException && error.name==="AbortError") return "Cancelled";
+      throw error;
+    }
+  }
+  await device.clipboard.writeText(text);
+  return share ? "Sharing unavailable. Copied to clipboard." : "Copied to clipboard";
+}

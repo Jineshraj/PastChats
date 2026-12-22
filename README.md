@@ -1,6 +1,6 @@
 # PastChats
 
-PastChats is a browser-local conversation library. Milestone 3 imports WhatsApp TXT and ZIP exports from Android and iPhone, with a preview, read-only timeline, attachment galleries and health reports. Keep original exports and independent copies outside the browser.
+PastChats is a browser-local conversation library. Import WhatsApp TXT and ZIP exports from Android and iPhone, search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Keep original exports and independent copies outside the browser.
 
 ## Run locally
 
@@ -25,8 +25,10 @@ The Node test runner uses TypeScript stripping. The static export checks need a 
 3. Use **Move** to return the conversation to WhatsApp. Navigate via the folder tree, breadcrumbs and browser Back.
 4. Drag the desktop sidebar edge or use its arrow keys. Double-click to reset. Use the appearance selector for system, light or dark mode.
 5. Let the production workspace finish its first online load. Stop the local preview and reload the same `/app/` URL. Import `tests/fixtures/ios.txt` offline. Public pages require the host.
+6. Open **Search all archives** with Ctrl+K or Cmd+K. Search for **🌻**, try a sender or date filter, open a result and step through the matches. The header search starts in the current chat or folder.
+7. Bookmark a message, reopen **Bookmarks** after refreshing and try **Jump to date**. Use the square beside one or more messages to copy them or preview a text-only share.
 
-See [transcript parsing](docs/whatsapp-import.md) and [ZIP and media handling](docs/zip-import.md) for assumptions, measurements and limits. The worker builds automatically before development and production builds. During development, run `npm run worker` after editing its dependencies, then reopen the import dialog.
+See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs/zip-import.md) and [search, bookmarks and sharing](docs/search.md) for assumptions, measurements and limits. Both workers build automatically before development and production builds. During development, run `npm run worker` after editing worker dependencies and reload the workspace.
 
 ## Publishing
 
@@ -34,7 +36,7 @@ Set `SITE_URL` to the final HTTPS origin before building, for example `$env:SITE
 
 ## Release boundary
 
-The public MVP still requires global and conversation search, sender/date/type filters, text-only sharing and portable backup with a tested restore path. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
+Milestone 4 is the current release boundary. The public MVP still requires portable backup with a tested restore path. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
 
 The original HTML design reference contains embedded images and stays local. It is excluded from Git and the static output. The export test verifies its SHA-256 when present. A fresh checkout works without it.
 

@@ -52,6 +52,8 @@ test("workspace is noindex and service worker precaches only local files", {skip
   events.install({waitUntil:p=>pending=p});
   await pending;
   assert.ok(files.has("/app/import-worker.js"));
+  assert.ok(files.has("/app/search-worker.js"));
+  assert.doesNotMatch(files.get("/app/search-worker.js").toString(), /\b(?:importScripts|fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/);
   assert.doesNotMatch(files.get("/app/import-worker.js").toString(), /\b(?:importScripts|fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/);
   for (const url of [origin + "/app/chat.txt", "https://external.invalid/example"]) {
     events.fetch({ request:{url,method:"GET"}, respondWith:()=>assert.fail("Unexpected application cache entry") });

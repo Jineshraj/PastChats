@@ -2,6 +2,7 @@ import Workspace from "@/features/library/Workspace";
 import "./workspace.css";
 import "./chat.css";
 import "./media.css";
+import "./search.css";
 
 export const metadata = {
   title: "Chat Archive Library",

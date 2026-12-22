@@ -13,13 +13,14 @@ PastChats bundles Tailwind, Lucide and local Fontsource assets. IBM Plex Sans, I
 - `src/features/library` subscribes to metadata with Dexie live queries. Message text stays in a separate table. The [WhatsApp importer and timeline](whatsapp-import.md) use an isolated worker and paged reads respectively.
 - Local storage holds only the display theme, sidebar width and collapse preference. IndexedDB holds library records. Browser profiles, domains and ports have separate data. Clearing site data, browser eviction or private browsing can remove entries. No application-level encryption or permanent retention is promised.
 - Version 3 adds separate asset metadata and original Blob tables keyed by conversation and entry index. A compound gallery index avoids reading binary data during navigation. Recursive deletion covers both tables. See [ZIP and media handling](zip-import.md) for the transaction boundary and resource limits.
-- Search indexes, message exports and portable backup remain deferred.
+- Version 4 adds one bookmark key per saved message and compact search pages for immutable transcripts. New imports commit those pages with messages. Existing conversations populate them on demand. Deleting an archive removes both stores' associated records in the same transaction. A separate worker builds a bounded in-memory trigram index. Only paged result snippets and visible timeline rows need full message reads. See [search, bookmarks and sharing](search.md).
+- The workspace keeps search terms, results, selection and sharing preferences in memory. Only explicit actions send selected plain text to the clipboard or operating system share picker. File exports and portable backup remain deferred.
 
 ## Offline and deployment
 
 The post-build script generates a versioned service worker from a fixed allowlist of application assets and the exported workspace HTML. It never caches arbitrary requests or user files. It is scoped to `/app/`. Installation happens after a successful online visit. Updates wait for existing clients to close. Public pages are outside this offline scope.
 
-The production export includes a Content Security Policy meta tag before application scripts. The loopback preview also sets the following workspace header. Mirror it at the static host for the **HTML document only**. Serve `/app/import-worker.js` with `default-src 'none'` and allow `connect-src 'self'` for `/app/sw.js` so the latter can cache the build. Next.js emits inline bootstrap code during export. The preview server is a development utility only.
+The production export includes a Content Security Policy meta tag before application scripts. The loopback preview also sets the following workspace header. Mirror it at the static host for the **HTML document only**. Serve both `/app/import-worker.js` and `/app/search-worker.js` with `default-src 'none'` and allow `connect-src 'self'` for `/app/sw.js` so the latter can cache the build. Next.js emits inline bootstrap code during export. The preview server is a development utility only.
 
 ```text
 default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src 'none'; worker-src 'self'; img-src 'self' blob:; media-src blob:; frame-src 'none'

@@ -1,10 +1,13 @@
 import Dexie, { liveQuery, type Table } from "dexie";
+import { buildPage, packPage, unpackPage, PAGE } from "../core/search.ts";
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
-import { report, type ArchiveMessage, type Asset, type Inventory, type Group } from "@/core/archive";
-import { initialFolders, planChange, type Action, type Conversation, type Folder, type Item } from "@/core/library";
+import { report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
+import { initialFolders, planChange, type Action, type Conversation, type Folder, type Item } from "../core/library.ts";
 
 class ArchiveDB extends Dexie {
+  bookmarks!: Table<{ conversationId: string; sequence: number }, [string, number]>;
+  searchPages!: Table<{ conversationId:string; start:number; packed:string }, [string,number]>;
   folders!: Table<Folder, string>;
   conversations!: Table<Conversation, string>;
   messages!: Table<SavedMessage, [string, number]>;
@@ -21,11 +24,46 @@ class ArchiveDB extends Dexie {
       assets: "[conversationId+index], [conversationId+group+index]",
       files: "[conversationId+index]",
     });
+    this.version(4).stores({ bookmarks: "[conversationId+sequence]", searchPages:"[conversationId+start]" });
     this.on("populate", tx => tx.table("folders").bulkAdd(initialFolders()));
   }
 }
 
 const db = new ArchiveDB();
+
+export const bookmarks = liveQuery(() => db.bookmarks.toCollection().primaryKeys());
+
+export function setBookmark(id: string, sequence: number, save: boolean) {
+  return db.transaction("rw", db.bookmarks, db.messages, async () => {
+    if (!save) return db.bookmarks.delete([id, sequence]);
+    if (!await db.messages.get([id, sequence])) throw Error("Message unavailable");
+    await db.bookmarks.put({ conversationId: id, sequence });
+  });
+}
+
+export function resultMessages(keys: [string, number][]) {
+  return db.messages.bulkGet(keys);
+}
+
+// Search reads the original message metadata only. Never read blobs or probe codecs.
+function messageRange(id: string, start: number, end: number) {
+  return db.messages.where(":id").between([id, start], [id, end]).toArray();
+}
+
+export async function searchPage(id:string,start:number,end:number) {
+  const stored = await db.searchPages.get([id,start]);
+  if (stored) return unpackPage(start,stored.packed);
+  const messages = await messageRange(id,start,end);
+  if (messages.length !== end-start) throw Error("Archive changed");
+  const page = buildPage(messages);
+  const packed = packPage(page);
+  // Legacy imports need no blocking database migration. Never recreate a
+  // deleted chat's index, even when another tab deletes it mid-search.
+  if (packed) await db.transaction("rw",db.conversations,db.searchPages,async ()=>{
+    if (await db.conversations.get(id)) await db.searchPages.put({conversationId:id,start,packed});
+  }).catch(()=>{ /* Search still works when there's no room for a cache. */ });
+  return page;
+}
 
 async function readLibrary(): Promise<Item[]> {
   return [...await db.folders.toArray(), ...await db.conversations.toArray()];
@@ -36,10 +74,12 @@ export const library = liveQuery(() =>
 );
 
 export function applyAction(action: Action) {
-  return db.transaction("rw", [db.folders, db.conversations, ...(action.type === "delete" ? [db.messages, db.assets, db.files] : [])], async () => {
+  return db.transaction("rw", [db.folders, db.conversations, ...(action.type === "delete" ? [db.messages, db.assets, db.files, db.bookmarks, db.searchPages] : [])], async () => {
     const change = planChange(await readLibrary(), action);
     if ("remove" in change) {
       for (const id of change.remove) {
+        await db.searchPages.where(":id").between([id,0], [id,Infinity]).delete();
+        await db.bookmarks.where(":id").between([id, 0], [id, Infinity]).delete();
         await db.messages.where(":id").between([id, 0], [id, Infinity]).delete();
         await db.assets.where(":id").between([id, 0], [id, Infinity]).delete();
         await db.files.where(":id").between([id, 0], [id, Infinity]).delete();
@@ -56,7 +96,7 @@ export function applyAction(action: Action) {
 }
 
 export async function loadMessages(id: string, start: number, end: number) {
-  const rows = await db.messages.where(":id").between([id, start], [id, end]).toArray();
+  const rows = await messageRange(id, start, end);
   // A decoder can reject an attachment after import. Refresh the metadata for
   // this page only, so reopening the chat agrees with the gallery and Health.
   const previews = rows.flatMap(row => row.attachments ?? []).filter(a => a.state === "available");
@@ -103,7 +143,7 @@ export async function saveImport(name: string, parentId: string, preview: Previe
   inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>) {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
-  return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files], async () => {
+  return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
     signal.throwIfAborted();
     const parent = await db.folders.get(parentId);
     if (parent?.platform !== "whatsapp") throw Error("Destination unavailable");
@@ -141,10 +181,12 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       signal.throwIfAborted();
       await db.assets.bulkAdd(inventory.assets.slice(i,i+size).map(asset=>({ ...asset, conversationId })));
     }
-    for (let i = 0; i < messages.length; i += size) {
+    for (let i = 0; i < messages.length; i += PAGE) {
       signal.throwIfAborted();
-      const rows = messages.slice(i, i + size).map(message => ({ ...message, conversationId }));
+      const rows = messages.slice(i, i + PAGE).map(message => ({ ...message, conversationId }));
       await db.messages.bulkAdd(rows);
+      const packed = packPage(buildPage(rows));
+      if (packed) await db.searchPages.add({conversationId,start:i,packed});
       progress(sizeWeight + Math.floor((i + rows.length) * (100-sizeWeight) / messages.length), "Saving messages");
     }
     signal.throwIfAborted();

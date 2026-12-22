@@ -1,10 +1,13 @@
 import { useEffect, useState, type CSSProperties } from "react";
+import { Bookmark, Search } from "lucide-react";
 import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, FolderPlus, Home, Lock, MessageSquare, MessageSquarePlus, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
 import { type Conversation, type Item } from "@/core/library";
 import { type Dialog } from "./EntryDialog";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
+  find: (mode:"bookmarks"|"search")=>void;
+  bookmarkCount: number;
   items: Item[];
   active: string;
   ancestors: string[];
@@ -18,7 +21,7 @@ type Props = {
   changeTheme: (theme: Theme) => void;
 };
 
-export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat }: Props) {
+export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat, find, bookmarkCount }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
   useEffect(() => {
     setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
@@ -60,6 +63,8 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, show, 
       <button className="btn" onClick={() => show({ type: "create", kind: "conversation", parentId: active })}><MessageSquarePlus/>New conversation</button>
     </div>
     <nav className="grow p-2 overflow-auto" aria-label="Archive library">
+      <button className="tree-row w-full" onClick={()=>find("search")}><Search/>Search all archives</button>
+      <button className="tree-row w-full mb-2" onClick={()=>find("bookmarks")}><Bookmark/>Bookmarks<span className="ml-auto">{bookmarkCount}</span></button>
       {[{ name: "Favorites", Icon: Star, list: favorites }, { name: "Recent", Icon: Clock, list: recent }].map(({ name, Icon, list }) =>
         <details open key={name}>
           <summary className="label"><Icon/>{name}<span className="ml-auto">{list.length}</span></summary>

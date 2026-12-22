@@ -28,7 +28,7 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   } finally { IDBObjectStore.prototype.add=add; }
   const db = new Dexie("PastChatsDB");
   await db.open();
-  for (const table of ["conversations","assets","files","messages"]) assert.equal(await db.table(table).count(),0);
+  for (const table of ["conversations","assets","files","messages","searchPages"]) assert.equal(await db.table(table).count(),0);
   await request({type:"read",file,order:"auto"});
   const result = await request(save);
   assert.equal(result.type,"saved",result.reason);
@@ -36,6 +36,7 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   assert.equal(chat.summary.report.counts.corrupt,1);
   assert.equal(await db.table("files").count(),10);
   assert.equal(await db.table("messages").count(),14);
+  assert.equal(await db.table("searchPages").count(),1);
   assert.ok((await db.table("files").get([result.id,0])).blob.size>100);
   const zip = new ZipReader(new BlobReader(file),{useWebWorkers:false});
   const entries = await zip.getEntries();

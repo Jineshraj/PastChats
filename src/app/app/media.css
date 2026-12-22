@@ -5,7 +5,7 @@
   & .import-footer progress { display:block; height:5px; width:100%; margin-top:5px; accent-color:var(--blue) }
   & .viewer-nav { display:flex; border-bottom:1px solid var(--line); background:var(--surface); align-items:center; padding:0 10px; font-size:12px }
   & .viewer-nav nav { display:flex; gap:1px; overflow:auto; min-width:0; scrollbar-width:thin; flex:1 }
-  & .viewer-nav nav button { padding:12px 10px; border-radius:0; color:var(--muted); border-bottom:2px solid transparent }
+  & .viewer-nav nav button { flex-shrink:0; white-space:nowrap; padding:12px 10px; border-radius:0; color:var(--muted); border-bottom:2px solid transparent }
   & .viewer-nav nav button[aria-pressed=true] { color:var(--blue); border-color:var(--blue); font-weight:500 }
   & .health-button { margin-left:6px; font-size:12px }
   & .health-button span { background:#be862d; width:6px; height:6px; border-radius:50% }
@@ -51,4 +51,8 @@
   .workspace .viewer-nav nav button { padding:12px 7px; gap:4px }
   .workspace .message-row article:has(.attachment) { max-width:96% }
   .workspace .message-row .attachment { width:min(305px,73vw) }
+}
+@media(max-width:480px) {
+  .workspace .viewer-nav nav button { padding:12px 6px }
+  .workspace .viewer-nav nav button svg { display:none }
 }

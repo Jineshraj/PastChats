@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ChevronRight, Folder, FolderInput, FolderPlus, LockKeyhole, MessageSquare, MessageSquarePlus, PanelLeftOpen, Pencil, Star, Trash2 } from "lucide-react";
 import { platforms, platformIds } from "@/core/platforms";
 import { pathTo, type Item, type Conversation } from "@/core/library";
-import { applyAction, library } from "@/db/library";
+import { applyAction, bookmarks, library } from "@/db/library";
+import { Bookmark, Search } from "lucide-react";
+import { Finder, type FinderMode, type Marks, type Target } from "../search/Finder";
+import { useSearchWorker } from "../search/useSearch";
 import { Sidebar, type Theme } from "./Sidebar";
 import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Upload } from "lucide-react";
@@ -25,6 +28,43 @@ export default function Workspace() {
   const [mobile, setMobile] = useState(false);
   const [error, setError] = useState("");
   const crumbs = useRef<HTMLElement>(null);
+  const [marks,setMarks] = useState<Marks>(new Map());
+  const [finder,setFinder] = useState<{mode:FinderMode; scope:string; session:number}>();
+  const session = useRef(0);
+  const [target,setTarget] = useState<Target>();
+  const libraryKey = items?.filter(i=>i.kind==="conversation").map(i=>i.id).sort().join(",") ?? "";
+  const worker = useSearchWorker(libraryKey);
+
+  function closeFinder() {
+    setTarget(undefined);
+    setFinder(undefined);
+  }
+  function find(mode:FinderMode,scope="root") {
+    setTarget(undefined);
+    setMobile(false);
+    setFinder({mode,scope,session:++session.current});
+  }
+  useEffect(()=>{
+    const subscription = bookmarks.subscribe({
+      next:keys=>{
+        const next: Marks = new Map();
+        for (const [id,n] of keys) {
+          if (!next.has(id)) next.set(id,new Set());
+          next.get(id)!.add(n);
+        }
+        setMarks(next);
+      },
+      error:()=>setError("Could not load bookmarks."),
+    });
+    function shortcut(e:KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase()==="k" && !document.querySelector("dialog[open]")) {
+        e.preventDefault();
+        find("search");
+      }
+    }
+    window.addEventListener("keydown",shortcut);
+    return ()=>{subscription.unsubscribe(); window.removeEventListener("keydown",shortcut);};
+  },[]);
 
   useEffect(() => {
     try {
@@ -86,11 +126,15 @@ export default function Workspace() {
   const conversation = current?.kind === "conversation" ? current : undefined;
   const parentId = conversation?.parentId || current?.id || "";
   const conversationId = conversation?.id;
+  useEffect(()=>{
+    if (target && target.id !== conversationId) closeFinder();
+  },[conversationId,target]);
   useEffect(() => {
     if (conversationId) applyAction({ type: "open", id: conversationId }).catch(() => setError("Could not update recent conversations."));
   }, [conversationId]);
 
   function navigate(id: string) {
+    closeFinder();
     location.hash = id;
     setMobile(false);
   }
@@ -141,6 +185,7 @@ export default function Workspace() {
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
     <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
       theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport}
+      find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
       show={action => {
         setMobile(false);
@@ -163,9 +208,20 @@ export default function Workspace() {
             <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi></button>
           </span>)}
         </nav>
+        <button title="Search messages" className="find-open" onClick={()=>find("search",conversation && !conversation.summary ? "root" : current?.id)}>
+          <Search/><span>{conversation?.summary ? "Search chat" : current && !conversation ? "Search folder" : "Search"}</span>
+        </button>
+        <button title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
         {current && actions(current)}
       </header>
-      {conversation?.summary ? <Timeline key={conversation.id} conversation={conversation} summary={conversation.summary}/> :
+      {finder && <Finder key={finder.session+libraryKey} items={items} marks={marks} mode={finder.mode}
+        initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
+          location.hash = hit.id;
+          setActive(hit.id);
+          setTarget(hit);
+        }}/>}
+      {conversation?.summary ? <Timeline key={conversation.id} conversation={conversation} summary={conversation.summary}
+        marks={marks.get(conversation.id)} target={target} jump={()=>find("jump",conversation.id)}/> :
       <div className="grow overflow-auto p-5 sm:p-8" key={active}>
         <div className="max-w-4xl mx-auto">
           {error && <p role="alert">{error}</p>}

@@ -1,0 +1,90 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { matchAssets } from "../src/core/archive.ts";
+import { parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
+import { buildPage, emptyFilters, highlights, PAGE, searchIndex } from "../src/core/search.ts";
+import { selectedText, sendText } from "../src/core/selection.ts";
+
+const find = (index,filter,saved)=>searchIndex(index,{...emptyFilters,...filter},saved);
+
+test("Unicode substring matches map back to complete source graphemes",()=>{
+  const entries = [
+    ["നമസ്കാരം മലയാളം","മലയാളം","മലയാളം"],
+    ["Cafe\u0301 and CAFÉ","fé","fe\u0301"],
+    ["a 👩‍💻 project","👩","👩‍💻"],
+    ["İstanbul 🏡","STAN","stan"],
+    ["مرحبا بالعالم","العالم","العالم"],
+    ["a+b <b> [x]","[x]","[x]"],
+  ];
+  for (const [text,query,expected] of entries) {
+    assert.deepEqual(find(buildPage([{text,sequence:0,type:"text"}]),{query}),[0]);
+    const [first] = highlights(text,query);
+    assert.equal(text.slice(...first),expected);
+  }
+  assert.deepEqual(highlights("Cafe\u0301 CAFÉ","fé"),[[2,5],[8,10]]);
+  assert.deepEqual(highlights("abc",""),[]);
+});
+
+test("inclusive UTC calendar bounds, sender, bookmarks and system filters intersect", async ()=>{
+  const {messages} = await parseWhatsApp(new Blob([await readFile("tests/fixtures/android.txt")]));
+  const page = buildPage(messages);
+  assert.deepEqual(find(page,{kind:"system"}),[0]);
+  assert.deepEqual(find(page,{sender:"Alex",query:"MEET"}),[2,4]);
+  assert.deepEqual(find(page,{sender:"മീര",from:"2025-06-18",to:"2025-06-18"}),[1,3]);
+  assert.deepEqual(find(page,{query:"meet"},new Set([0,4])),[4]);
+  assert.deepEqual(find(page,{from:"2025-06-19",to:"2025-06-18"}),[]);
+  const unknown = buildPage([{type:"unknown",text:"raw line",timestamp:null,sequence:0}]);
+  assert.deepEqual(find(unknown,{kind:"unknown"}),[0]);
+  assert.deepEqual(find(unknown,{to:"2025-06-19"}),[]);
+});
+
+test("attachment, link and plain text filters include missing media and original captions",()=>{
+  const rows = ["photo.png (file attached)\ncaption","<attached: movie.webm>","<attached: note.opus>",
+    "https://example.invalid/","<attached: notes.pdf>","<attached: hi.webp>","plain","<Media omitted>"]
+    .map((text,sequence)=>({text,type:"text",sequence}));
+  matchAssets(rows,[]);
+  const page = buildPage(rows);
+  for (const [kind,n] of Object.entries({image:0,video:1,audio:2,link:3,document:4,sticker:5,media:7})) {
+    assert.deepEqual(find(page,{kind}),[n]);
+  }
+  assert.deepEqual(find(page,{kind:"image",query:"CAPTION"}),[0]);
+  assert.deepEqual(find(page,{kind:"text"}),[3,6]);
+});
+
+test("block postings agree with full scan across 105,000 messages", t=>{
+  const rows = Array.from({length:105000},(_,sequence)=>({
+    sequence,text:"Synthetic message "+sequence+" 🌻 "+(sequence%7===0?"കോഴി":"test"),type:"text",
+  }));
+  const pages = [];
+  const start = performance.now();
+  for (let i=0;i<rows.length;i+=PAGE) pages.push(buildPage(rows.slice(i,i+PAGE)));
+  t.diagnostic("Index only "+Math.round(performance.now()-start)+" ms");
+  for (const query of ["2047","2048","കോഴി","🌻","message 104999","e","no-match"]) {
+    const start = performance.now();
+    const results = pages.flatMap(page=>find(page,{query}));
+    t.diagnostic(query+" "+Math.round(performance.now()-start)+" ms");
+    assert.deepEqual(results,rows.filter(row=>row.text.includes(query)).map(row=>row.sequence));
+  }
+});
+
+test("share is text only, preserves order, handles fallback and respects cancellation",async ()=>{
+  const rows = [{text:"hello\n🌻",sender:"A",originalTimestamp:"01",sequence:5},{text:"മീര",sender:"B",originalTimestamp:"00",sequence:1}];
+  assert.equal(selectedText(rows,false,false),"മീര\n\nhello\n🌻");
+  assert.equal(selectedText(rows,true,true),"[00] B: മീര\n\n[01] A: hello\n🌻");
+  assert.equal(selectedText(rows,false,true),"[00] മീര\n\n[01] hello\n🌻");
+  const text = selectedText(rows,true,false);
+  const copied = [];
+  const device = {clipboard:{writeText:t=>copied.push(t)}};
+  await sendText(text,true,device);
+  assert.deepEqual(copied,[text]);
+  device.share = payload=>assert.deepEqual(payload,{text});
+  assert.equal(await sendText(text,true,device),"Shared");
+  device.share = ()=>{throw new DOMException("cancel","AbortError");};
+  assert.equal(await sendText(text,true,device),"Cancelled");
+  assert.deepEqual(copied,[text]);
+  device.canShare = ()=>false;
+  await sendText(text,true,device);
+  assert.deepEqual(copied,[text,text]);
+  await assert.rejects(sendText(text,false,{}));
+});

@@ -34,7 +34,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       parsed = zip ?? await parseWhatsApp(data.file, data.order, progress);
       const assets = matchAssets(parsed.messages,zip?.assets ?? [],zip?.transcript);
       const fileBytes = zip?.assets.reduce((sum, a) => sum + a.size,0) ?? 0;
-      const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*2 +
+      const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*4 +
         512 * parsed.messages.length + assets.length*2048 + 1024*1024);
       inventory = { transcript:zip?.transcript, assets, fileBytes, estimated, available:storageCheck(estimated,await estimate()) };
       parseTime = performance.now()-started;

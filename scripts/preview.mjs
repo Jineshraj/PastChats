@@ -41,7 +41,7 @@ createServer(async (req, res) => {
       res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self'");
       res.setHeader("Cache-Control", "no-cache");
     }
-    if (pathname === "/app/import-worker.js") {
+    if (pathname === "/app/import-worker.js" || pathname === "/app/search-worker.js") {
       res.setHeader("Content-Security-Policy", "default-src 'none'; connect-src 'none'");
     }
     const file = await readFile(path);

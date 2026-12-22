@@ -854,3 +854,39 @@ Open the [local benchmark](http://127.0.0.1:3118/benchmark), leave memory sampli
 | Original prototype | SHA-256 still matched the value recorded in section 1.1 |
 
 The outstanding measurement is **peak browser memory during extraction and saving**. Additional browser engines and physical mobile devices also remain unverified. These are limits on the evidence from this run. The follow-up used synthetic archives throughout.
+
+## Milestone 4 · Search, bookmarks and sharing
+
+### 4.1 Why the first large search stalled
+
+The initial worker built its entire in-memory index from the original IndexedDB messages on demand. That avoided writing a second representation, and searching the warm index felt fast. The first browser test with a 105,000-message synthetic TXT file hit its 10-second timeout at 78% progress. The smaller TXT and ZIP cases had passed. We extended the measurement window to see how much work remained. The first query took **11,220 ms**. The next three took **228, 211 and 189 ms**. Extending the timeout provided a measurement but left the underlying wait unchanged.
+
+The expensive part was reading individual records with the complete import metadata to populate a new worker. The viewer already paged its reads, but a global search necessarily inspects a much larger part of the library. We changed the importer to publish compact pages of searchable fields in the same transaction as the messages. Each 2,048-row page stores normalized text, timestamp, sender and a type mask. Sequence numbers are implicit. The worker can now open 52 compact records to index 105,000 ordinary messages. The full original rows remain authoritative for display and copying.
+
+This change consumes more IndexedDB space. The import estimate now budgets more transcript overhead. A failure while saving the new pages aborts the same transaction as the rest of the import. Oversized pages skip persistent indexing. A missing page can always be reconstructed from original records. The bounded worker cache avoids retaining the entire library as the user switches between conversations.
+
+The first optimized browser run measured **515 ms** for the initial query and **212, 230 and 189 ms** for the repeats. A second run measured **676, 211, 280 and 367 ms** in the same order. These are elapsed browser test times including filling the input, the 120 ms debounce and displaying the first page. The benchmark uses short, repetitive synthetic messages. Results can vary with message length, CPU load, browser and storage.
+
+### 4.2 Preserving earlier imports and preventing stale private data
+
+Requiring a full rebuild during the database version change could delay opening a library and fail if little space remained. Dexie version 4 therefore creates the search and bookmark stores without rewriting existing messages. The first search of a legacy conversation builds each missing page. If the derived write cannot fit, the worker can still answer the current query from memory. The first search of an older large import may still incur the slower initial read.
+
+There is a race between reading a page and saving it. A different tab can delete a folder during that interval. The backfill transaction checks the conversation still exists before writing. The bookmark transaction checks the message exists before saving its key. Recursive deletion now removes both kinds of records together with the messages, assets and media. The workspace discards its worker when the set of conversations changes.
+
+The migration regression test starts with the previous schema, inserts a synthetic transcript under a folder, opens it through the new database code and checks the original rows for equality. It compares the newly computed and reloaded pages, checks bookmark add, duplicate add and removal, then deletes the entire subtree. The first version of this test accessed stores as properties of a dynamically opened inspection connection. That connection did not expose them as properties. Looking them up with Dexie's table method fixed the test and allowed all cleanup assertions to run.
+
+### 4.3 Unicode matching and virtual navigation
+
+Case conversion and canonical normalization can change text length. Using a normalized match offset directly in the original message can shift the highlight or split a family emoji. The index uses NFC and lowercasing, while the renderer computes highlight ranges in the original text. It uses grapheme boundaries where available and maps offsets across length changes. Tests cover decomposed accents, Malayalam, Arabic, emoji sequences and punctuation interpreted literally. The trigram buckets can collide, so the worker verifies actual substrings in every candidate block. A 105,000-row comparison checks the result against a simple full scan, including rows on either side of a page boundary.
+
+Virtualization also means a distant result may have no DOM element. Search returns conversation and sequence keys. The viewer first scrolls by estimated row size, fetches the page and refines the position after measurement. The refinement runs once for that target so manually scrolling back through a loaded page does not keep snapping to the hit. The browser test jumps to message 99,999, selects it, goes back to the first message and copies both in transcript order. Filtered searches now check membership in the matching sequence list before highlighting a visible row.
+
+### 4.4 Text-only sharing and clipboard differences
+
+The browser clipboard check initially reported a mismatch even though both messages and their order were correct. Windows returned CRLF separators where the JavaScript string used LF. The test normalizes clipboard line separators for comparison. It leaves stored messages untouched. The share preview uses the actual text payload and only adds parsed senders or timestamps when requested. The receiver test checks that the payload contains exactly one text property. A cancelled native share leaves the clipboard alone. When native sharing is unavailable the action copies the text, with a manual selection path if clipboard access also fails.
+
+### 4.5 Mobile layout and offline behavior
+
+The initial 360-pixel test found no horizontal overflow. A screenshot still showed the gallery labels breaking across several lines because flex items could shrink and the workspace permits long message words to wrap anywhere. The navigation buttons now retain their intrinsic width and keep labels on one line. The narrowest layouts omit the gallery icons and preserve the section names. The browser regression checks the button height in addition to overflow.
+
+The offline test waits for service worker installation, disables networking and reloads. It reopens a saved message, searches an emoji family, uses selection and the share preview, removes the bookmark and checks next and previous matches. The production cache includes the search worker. The test rejects unexpected request paths, query parameters, request bodies and non-local destinations. Physical mobile devices and a real recipient application remain outside this test. See [the Milestone 4 notes](docs/search.md) for reproduction steps and limitations.
