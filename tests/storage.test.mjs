@@ -1,0 +1,63 @@
+import "fake-indexeddb/auto";
+import Dexie from "dexie";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { runInThisContext } from "node:vm";
+import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js/lib/zip-core.js";
+
+test("built worker rolls back quota failures, persists blobs and publishes the report", {skip:!existsSync("public/app/import-worker.js")}, async () => {
+  globalThis.self=globalThis;
+  const sent=[];
+  globalThis.postMessage = response => sent.push(response);
+  runInThisContext(await readFile("public/app/import-worker.js","utf8"));
+  const file = new File([await readFile("tests/fixtures/Family.zip")],"Family.zip");
+  const request = async data => {await self.onmessage({data});return sent.at(-1);};
+  assert.equal((await request({type:"read",file,order:"auto"})).type,"preview");
+  const save = {type:"save",name:"Synthetic",parentId:"whatsapp"};
+  const add = IDBObjectStore.prototype.add;
+  let writes=0;
+  try {
+    IDBObjectStore.prototype.add = function(...args) {
+      if (this.name === "files" && ++writes===2) throw new DOMException("Quota exhausted","QuotaExceededError");
+      return add.apply(this,args);
+    };
+    assert.equal((await request(save)).type,"failed");
+    assert.equal(writes,2);
+  } finally { IDBObjectStore.prototype.add=add; }
+  const db = new Dexie("PastChatsDB");
+  await db.open();
+  for (const table of ["conversations","assets","files","messages"]) assert.equal(await db.table(table).count(),0);
+  await request({type:"read",file,order:"auto"});
+  const result = await request(save);
+  assert.equal(result.type,"saved",result.reason);
+  const chat = await db.table("conversations").get(result.id);
+  assert.equal(chat.summary.report.counts.corrupt,1);
+  assert.equal(await db.table("files").count(),10);
+  assert.equal(await db.table("messages").count(),14);
+  assert.ok((await db.table("files").get([result.id,0])).blob.size>100);
+  const zip = new ZipReader(new BlobReader(file),{useWebWorkers:false});
+  const entries = await zip.getEntries();
+  for (const asset of await db.table("assets").toArray()) {
+    if (asset.state !== "unsupported") continue;
+    const original = await entries.find(e=>e.filename===asset.name).getData(new BlobWriter());
+    const stored = await db.table("files").get([result.id,asset.index]);
+    assert.deepEqual(await stored.blob.arrayBuffer(),await original.arrayBuffer());
+  }
+  await zip.close();
+  await request({type:"read",file,order:"auto"});
+  let cancelled = false;
+  globalThis.postMessage = event => {
+    sent.push(event);
+    if (!cancelled && event.stage==="Extracting files" && event.percent>15) {
+      cancelled = true;
+      void request({type:"cancel"});
+    }
+  };
+  assert.equal((await request(save)).type,"cancelled");
+  assert.equal(await db.table("conversations").count(),1);
+  assert.equal(await db.table("files").count(),10);
+  assert.equal(await db.table("messages").count(),14);
+  db.close();
+});

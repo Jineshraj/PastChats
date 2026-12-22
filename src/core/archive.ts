@@ -1,0 +1,172 @@
+import type { Message } from "./parsers/whatsapp.ts";
+
+export type Group = "Media" | "Audio" | "Documents" | "Links";
+export type State = "available" | "unsupported" | "missing" | "ambiguous" | "corrupt";
+export interface Asset {
+  index: number;
+  name: string;
+  group: Group;
+  kind: "image" | "sticker" | "video" | "audio" | "document" | "link" | "media";
+  mime: string;
+  size: number;
+  state: State;
+  references: number;
+}
+export type ArchiveMessage = Message & { attachments?: Asset[] };
+export type Inventory = {
+  assets: Asset[];
+  transcript?: string;
+  fileBytes: number;
+  estimated: number;
+  available?: number;
+  elapsed?: number;
+};
+export type Report = Omit<Inventory, "assets"> & {
+  counts: Record<State, number>;
+  groups: Record<Group, number>;
+  unlinked: number;
+  storedBytes: number;
+  storageDelta?: number;
+};
+
+export function report({ assets, ...info }: Inventory): Report {
+  const result: Report = { ...info, counts: { available:0, unsupported:0, missing:0, ambiguous:0, corrupt:0 },
+    groups: { Media:0, Audio:0, Documents:0, Links:0 }, unlinked:0, storedBytes:0 };
+  for (const a of assets) {
+    result.groups[a.group]++;
+    if (a.kind === "link") continue;
+    result.counts[a.state]++;
+    if (!a.references) result.unlinked++;
+    if (a.state === "available" || a.state === "unsupported") result.storedBytes += a.size;
+  }
+  return result;
+}
+
+export const bytes = (n: number) => n >= 1048576 ? (n / 1048576).toFixed(1) + " MiB" :
+  n >= 1024 ? (n / 1024).toFixed(1) + " KiB" : n + " B";
+
+export function storageCheck(required: number, estimate: StorageEstimate) {
+  if (estimate.quota === undefined || estimate.usage === undefined) return;
+  const available = Math.max(0, estimate.quota - estimate.usage);
+  if (available < required) throw new ArchiveError("Insufficient browser storage. Allow at least " + bytes(required) + " for this import.");
+  return available;
+}
+
+export class ArchiveError extends Error {}
+
+const types: Record<string,string> = {
+  jpeg:"image/jpeg", jpg:"image/jpeg", png:"image/png", webp:"image/webp", gif:"image/gif",
+  mp4:"video/mp4", mov:"video/quicktime", webm:"video/webm", "3gp":"video/3gpp",
+  mp3:"audio/mpeg", opus:"audio/ogg", ogg:"audio/ogg", wav:"audio/wav", m4a:"audio/mp4", aac:"audio/aac",
+  txt:"text/plain", csv:"text/plain", md:"text/plain",
+};
+const omission = /^<?(media|image|video|audio|sticker|document|voice message) omitted>?$/i;
+
+// An omitted marker contains no filename, even if a ZIP entry happens to
+// have the same label. Retain the category supplied by WhatsApp.
+function omittedAsset(name: string, index: number): Asset | undefined {
+  const label = omission.exec(name)?.[1].toLowerCase();
+  if (!label) return;
+  const asset = assetFor(name,index,0);
+  asset.state = "missing";
+  if (label === "voice message" || label === "audio") {
+    asset.kind = "audio";
+    asset.group = "Audio";
+  } else if (label !== "document") {
+    asset.group = "Media";
+    asset.kind = label === "video" || label === "sticker" || label === "image" ? label : "media";
+  }
+  return asset;
+}
+
+export function assetFor(name: string, index: number, size: number): Asset {
+  const ext = name.split(".").at(-1)!.toLowerCase();
+  const mime = Object.hasOwn(types,ext) ? types[ext] : "application/octet-stream";
+  const kind = mime.startsWith("image/") || /^(heic|heif|avif|bmp|tiff)$/.test(ext)
+    ? ext === "webp" ? "sticker" : "image"
+    : mime.startsWith("video/") || /^(avi|mkv|wmv|flv)$/.test(ext) ? "video"
+    : mime.startsWith("audio/") || /^(amr|wma|flac)$/.test(ext) ? "audio" : "document";
+  const group = kind === "document" ? "Documents" : kind === "audio" ? "Audio" : "Media";
+  return { index, name, kind, group, size, mime, references:0, state: mime === "application/octet-stream" ? "unsupported" : "available" };
+}
+
+// Never derive a renderable type from ZIP metadata alone. No SVG, HTML or embedded viewers.
+export function checkHeader(asset: Asset, data: Uint8Array) {
+  if (!asset.size) return "unsupported";
+  const magic = String.fromCharCode(...data.subarray(0, 32));
+  let ok = false;
+  switch (asset.mime) {
+    case "image/jpeg": ok = magic.startsWith("\xff\xd8\xff"); break;
+    case "image/png": ok = magic.startsWith("\x89PNG\r\n\x1a\n"); break;
+    case "image/gif": ok = /^GIF8[79]a/.test(magic); break;
+    case "image/webp": ok = magic.startsWith("RIFF") && magic.slice(8,12) === "WEBP"; break;
+    case "audio/ogg": ok = magic.startsWith("OggS"); break;
+    case "audio/wav": ok = magic.startsWith("RIFF") && magic.slice(8,12) === "WAVE"; break;
+    case "audio/mpeg": case "audio/aac": ok = magic.startsWith("ID3") || (data[0] === 255 && data[1] >= 224); break;
+    case "video/webm": ok = magic.startsWith("\x1a\x45\xdf\xa3"); break;
+    case "video/mp4": case "video/3gpp": case "video/quicktime": case "audio/mp4": ok = magic.slice(4,8) === "ftyp"; break;
+    case "text/plain": ok = !data.includes(0); break;
+  }
+  return ok ? "available" : "unsupported";
+}
+
+export const cleanPath = (s: string) => s.replace(/\\/g, "/").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"").trim().normalize("NFC");
+export const basename = (s: string) => s.split("/").at(-1)!;
+
+function* markers(text: string) {
+  for (const [line] of text.matchAll(/[^\r\n]+/g)) {
+    const value = cleanPath(line);
+    for (const m of value.matchAll(/<attached:([^<>]{1,1024})>/gi)) yield m[1].trim();
+    const android = /^(.{1,1024}?)\s*\(file attached\)$/i.exec(value);
+    if (android) yield android[1].trim();
+    else if (omission.test(value)) yield value;
+    else if (/^(?:IMG|VID|PTT|AUD|STK|DOC)-\d+-WA\d+\.\w+$/i.test(value)) yield value;
+  }
+}
+
+export function matchAssets(messages: ArchiveMessage[], files: Asset[], transcript?: string) {
+  const assets = [...files];
+  const lookup = new Map<string, Asset[]>();
+  function index(key: string, a: Asset) {
+    const list = lookup.get(key) ?? [];
+    list.push(a);
+    lookup.set(key,list);
+  }
+  for (const a of files) {
+    const path = cleanPath(a.name);
+    index("path:" + path, a);
+    index("fold:" + path.toLowerCase(), a);
+    index("base:" + basename(path).toLowerCase(), a);
+  }
+  const dir = transcript?.slice(0, transcript.lastIndexOf("/") + 1) ?? "";
+  let references = 0;
+  function checkLimit() {
+    if (++references > 250_000) throw new ArchiveError("More than 250,000 attachments and links. Choose a smaller export.");
+  }
+  for (const m of messages) {
+    for (const name of markers(m.text)) {
+      checkLimit();
+      const found = lookup.get("path:" + dir + name) ?? lookup.get("path:" + name)
+        ?? lookup.get("fold:" + (dir + name).toLowerCase()) ?? lookup.get("fold:" + name.toLowerCase())
+        ?? (!name.includes("/") ? lookup.get("base:" + name.toLowerCase()) : undefined);
+      let a = omittedAsset(name,assets.length);
+      if (a) assets.push(a);
+      else if (found?.length === 1) a = found[0];
+      else {
+        a = assetFor(name, assets.length, 0);
+        a.state = found ? "ambiguous" : "missing";
+        assets.push(a);
+      }
+      a.references++;
+      (m.attachments ??= []).push(a);
+    }
+    for (const link of m.text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
+      checkLimit();
+      if (link[0].length > 8192) continue;
+      const name = link[0].replace(/[.,!?;:)\]]+$/, "");
+      assets.push({ index: assets.length, kind: "link", group:"Links", references:1,
+        name, mime:"", state:"available", size:0 });
+    }
+  }
+  return assets;
+}

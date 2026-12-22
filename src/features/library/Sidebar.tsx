@@ -1,0 +1,85 @@
+import { useEffect, useState, type CSSProperties } from "react";
+import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, FolderPlus, Home, Lock, MessageSquare, MessageSquarePlus, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
+import { type Conversation, type Item } from "@/core/library";
+import { type Dialog } from "./EntryDialog";
+
+export type Theme = "light" | "dark" | "system";
+type Props = {
+  items: Item[];
+  active: string;
+  ancestors: string[];
+  recent: Conversation[];
+  width: number;
+  theme: Theme;
+  show: (action: Dialog) => void;
+  importChat: () => void;
+  close: () => void;
+  navigate: (id: string) => void;
+  changeTheme: (theme: Theme) => void;
+};
+
+export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat }: Props) {
+  const [expanded, setExpanded] = useState<string[]>(["root"]);
+  useEffect(() => {
+    setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
+  }, [ancestors]);
+  const favorites = items.filter(i => i.kind === "conversation" && i.favorite);
+  const byParent = new Map<string, Item[]>();
+  for (const i of items) {
+    if (!byParent.has(i.parentId)) byParent.set(i.parentId, []);
+    byParent.get(i.parentId)!.push(i);
+  }
+  function row(entry: Item, level = 0, flat = false) {
+    const { id, name, kind } = entry;
+    const children = byParent.get(id) || [];
+    const open = expanded.includes(id);
+    const Icon = kind === "conversation" ? MessageSquare : open && children.length ? FolderOpen : FolderClosed;
+    return <div key={id}>
+      <div className={"tree-row " + (active === id ? "selected" : "")} style={{ paddingLeft: Math.min(level, 8) * 13 + 3 }}>
+        {!flat && (children.length ? <button aria-expanded={open} aria-label={`Toggle ${name}`} onClick={() =>
+          setExpanded(open ? expanded.filter(x => x !== id) : [...expanded, id])}>
+          <ChevronRight className={open ? "rotate-90" : ""}/>
+        </button> : <span className="w-5 shrink-0"/>)}
+        <button className="grow min-w-0" onClick={() => navigate(id)} title={name}>
+          <Icon className={kind === "platform" ? "accent" : ""}/><bdi className="truncate">{name}</bdi>
+        </button>
+      </div>
+      {!flat && open && children.map(i => row(i, level + 1))}
+    </div>;
+  }
+  return <aside className="rail" style={{ "--width": width + "px" } as CSSProperties}>
+    <div className="bar">
+      <button onClick={() => navigate("root")} className="min-w-0">
+        <Archive className="accent"/><strong>PastChats</strong><span className="brand-suffix">Archives</span>
+      </button>
+      <button title="Close sidebar" onClick={close}><PanelLeftClose/></button>
+    </div>
+    <div className="rail-actions grid gap-1.5">
+      <button className="btn" onClick={importChat}><Upload/>Import chat</button>
+      <button className="btn" onClick={() => show({ type: "create", kind: "folder", parentId: active })}><FolderPlus/>New folder</button>
+      <button className="btn" onClick={() => show({ type: "create", kind: "conversation", parentId: active })}><MessageSquarePlus/>New conversation</button>
+    </div>
+    <nav className="grow p-2 overflow-auto" aria-label="Archive library">
+      {[{ name: "Favorites", Icon: Star, list: favorites }, { name: "Recent", Icon: Clock, list: recent }].map(({ name, Icon, list }) =>
+        <details open key={name}>
+          <summary className="label"><Icon/>{name}<span className="ml-auto">{list.length}</span></summary>
+          {list.map(item => row(item, 0, true))}
+        </details>)}
+      <div className="label">Library</div>
+      <button className={"tree-row w-full " + (active === "root" ? "selected" : "")} onClick={() => navigate("root")}>
+        <Archive/>My Archives
+      </button>
+      {byParent.get("root")?.map(i => row(i))}
+    </nav>
+    <div className="rail-footer flex items-center gap-2">
+      <Lock/>Local storage
+      <a href="/" title="PastChats home" className="ml-auto"><Home/></a>
+      <label className="theme" title="Appearance">
+        {theme === "system" ? <Monitor/> : theme === "dark" ? <Moon/> : <Sun/>}
+        <select aria-label="Appearance" value={theme} onChange={e => changeTheme(e.target.value as Theme)}>
+          <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+        </select>
+      </label>
+    </div>
+  </aside>;
+}

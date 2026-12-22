@@ -1,0 +1,36 @@
+{
+  "name": "pastchats",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "worker": "esbuild src/workers/import.worker.ts --bundle --platform=browser --target=es2022 --inject:./scripts/no-network.js --minify --outfile=public/app/import-worker.js",
+    "dev": "npm run worker && next dev",
+    "build": "npm run worker && next build && node scripts/offline.mjs",
+    "preview": "node scripts/preview.mjs",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/newsreader": "^5",
+    "@fontsource-variable/noto-sans-malayalam": "^5",
+    "@fontsource/ibm-plex-mono": "^5",
+    "@fontsource/ibm-plex-sans": "^5",
+    "@tanstack/react-virtual": "^3.15.4",
+    "@zip.js/zip.js": "^2.28.0",
+    "dexie": "^4",
+    "lucide-react": "^1.94.0",
+    "next": "^16.5.3",
+    "react": "^19",
+    "react-dom": "^19"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "esbuild": "^0.28.2",
+    "fake-indexeddb": "^6.2.9",
+    "tailwindcss": "^4",
+    "typescript": "~5.9.0"
+  }
+}

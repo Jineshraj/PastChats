@@ -1,0 +1,65 @@
+import { parseWhatsApp } from "@/core/parsers/whatsapp";
+import { recordMeasurements, saveImport } from "@/db/library";
+import { openZip } from "@/core/zip";
+import { ArchiveError, matchAssets, report, storageCheck, type Inventory } from "@/core/archive";
+import type { ImportRequest, ImportResponse } from "@/core/import";
+
+const send = (event: ImportResponse) => self.postMessage(event);
+let last = "";
+function progress(percent: number, stage = "Reading transcript") {
+  if (stage + percent !== last) send({ type:"progress", percent, stage });
+  last = stage + percent;
+}
+const controller = new AbortController();
+const estimate = async (): Promise<StorageEstimate> => {
+  try { return await navigator.storage.estimate(); } catch { return {}; }
+};
+let parsed: Awaited<ReturnType<typeof parseWhatsApp>> | undefined;
+let zip: Awaited<ReturnType<typeof openZip>> | undefined;
+let inventory: Inventory;
+let parseTime = 0;
+
+self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
+  if (data.type === "cancel") {
+    controller.abort();
+    return;
+  }
+  const started = performance.now();
+  try {
+    if (data.type === "read") {
+      if (/\.zip$/i.test(data.file.name)) {
+        progress(0, "Checking ZIP");
+        zip = await openZip(data.file, data.order, controller.signal, progress);
+      }
+      parsed = zip ?? await parseWhatsApp(data.file, data.order, progress);
+      const assets = matchAssets(parsed.messages,zip?.assets ?? [],zip?.transcript);
+      const fileBytes = zip?.assets.reduce((sum, a) => sum + a.size,0) ?? 0;
+      const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*2 +
+        512 * parsed.messages.length + assets.length*2048 + 1024*1024);
+      inventory = { transcript:zip?.transcript, assets, fileBytes, estimated, available:storageCheck(estimated,await estimate()) };
+      parseTime = performance.now()-started;
+      send({ type:"preview", preview:parsed.preview, report:report(inventory) });
+    } else if (parsed) {
+      const before = await estimate();
+      storageCheck(inventory.estimated,before);
+      const id = await saveImport(data.name, data.parentId, parsed.preview, parsed.messages,
+        controller.signal, progress, inventory, zip?.read);
+      // Measurement is best effort. The archive is already committed at this point.
+      const elapsed = Math.round(performance.now()-started+parseTime);
+      const after = await estimate();
+      const delta = before.usage === undefined || after.usage === undefined ? undefined : after.usage-before.usage;
+      await recordMeasurements(id,elapsed,delta).catch(() => {});
+      send({ type:"saved", id });
+    }
+  } catch (err) {
+    if (controller.signal.aborted) return send({ type:"cancelled" });
+    const reason = err instanceof ArchiveError ? err.message :
+      err instanceof Error && err.name === "QuotaExceededError"
+        ? "Not enough browser storage. Free some space and try again."
+        : data.type === "read" ? "Could not read this file. Choose a UTF-8 transcript or a WhatsApp ZIP."
+        : "Could not save this conversation. Check the destination folder and available browser storage.";
+    send({ type:"failed", reason });
+  } finally {
+    if (data.type === "save") await zip?.close();
+  }
+};

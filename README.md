@@ -1,0 +1,43 @@
+# PastChats
+
+PastChats is a browser-local conversation library. Milestone 3 imports WhatsApp TXT and ZIP exports from Android and iPhone, with a preview, read-only timeline, attachment galleries and health reports. Keep original exports and independent copies outside the browser.
+
+## Run locally
+
+Use Node 22.15 or newer in the Node 22 line and npm. From the project folder, run the following commands.
+
+```sh
+npm ci
+npm run build
+npm test
+npm run typecheck
+npm run preview
+```
+
+Open [the public site](http://127.0.0.1:3000/) or [the workspace](http://127.0.0.1:3000/app/). Use `npm run dev` for hot reload on a separate origin from the production preview. Service worker registration is production-only. An existing worker can keep serving the old build until all workspace tabs close. The preview script serves static files from `out/` on loopback. It has no data endpoints.
+
+The Node test runner uses TypeScript stripping. The static export checks need a build first. They show as skipped without one.
+
+## What to try
+
+1. Open WhatsApp and choose **New folder**. Try a name such as **കുടുംബം 🌻**.
+2. Choose **Import chat** and select `tests/fixtures/android.txt` or `tests/fixtures/Family.zip`. Check the date order, warnings, available space and destination before saving. Switch **My Perspective**, then reload the tab. For the ZIP, open **Media**, **Audio**, **Documents**, **Links** and **Health**. This example includes intentionally missing and damaged files.
+3. Use **Move** to return the conversation to WhatsApp. Navigate via the folder tree, breadcrumbs and browser Back.
+4. Drag the desktop sidebar edge or use its arrow keys. Double-click to reset. Use the appearance selector for system, light or dark mode.
+5. Let the production workspace finish its first online load. Stop the local preview and reload the same `/app/` URL. Import `tests/fixtures/ios.txt` offline. Public pages require the host.
+
+See [transcript parsing](docs/whatsapp-import.md) and [ZIP and media handling](docs/zip-import.md) for assumptions, measurements and limits. The worker builds automatically before development and production builds. During development, run `npm run worker` after editing its dependencies, then reopen the import dialog.
+
+## Publishing
+
+Set `SITE_URL` to the final HTTPS origin before building, for example `$env:SITE_URL = "https://example.org"` in PowerShell. Local builds use `http://localhost:3000` for metadata. Publish **only the contents of `out/`** at the domain root. The static host should serve directory indexes, redirect slashless paths to their slash forms and serve `/app/sw.js` as JavaScript with revalidation. Use HTTPS, and configure the workspace response headers described in [the architecture notes](docs/architecture.md). No domain or deployment has been configured.
+
+## Release boundary
+
+The public MVP still requires global and conversation search, sender/date/type filters, text-only sharing and portable backup with a tested restore path. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
+
+The original HTML design reference contains embedded images and stays local. It is excluded from Git and the static output. The export test verifies its SHA-256 when present. A fresh checkout works without it.
+
+## Keeping private data out of Git
+
+Keep real conversations and media outside this folder. The ignore rules exclude common exports, media, browser databases, credentials and build outputs. Only the named synthetic samples and their generator are allowed in `tests/fixtures/`. Never replace those samples with real data. Inspect `git diff --cached --stat` and the staged content before publishing. An ignore rule cannot protect a file already tracked by Git.

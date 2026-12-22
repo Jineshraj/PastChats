@@ -1,0 +1,85 @@
+@import "tailwindcss" source("../");
+
+:root, .workspace {
+  --canvas:#f5f4f0; --chrome:#eeece6; --surface:#fbfaf8;
+  --ink:#1c1917; --secondary:#44403c; --muted:#6c6862;
+  --line:rgba(28,25,23,.13); --edge:rgba(28,25,23,.22);
+  --blue:#2557a7; --active:rgba(37,87,167,.10); --hover:rgba(28,25,23,.055);
+  --serif:"Newsreader Variable","Noto Sans Malayalam Variable",Georgia,serif;
+  --mono:"IBM Plex Mono",monospace;
+}
+body {
+  font-family:"IBM Plex Sans","Noto Sans Malayalam Variable",system-ui,"Segoe UI Emoji",sans-serif;
+  background:var(--canvas); color:var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+svg { flex-shrink:0 }
+button, a, select, summary { cursor:pointer }
+:focus-visible { outline:2px solid var(--blue); outline-offset:2px }
+button:disabled { opacity:.5; cursor:default }
+.btn {
+  display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:0 15px;
+  min-height:38px; font-weight:500; border-radius:6px; white-space:nowrap;
+  border:1px solid var(--line); background:var(--surface); color:var(--ink);
+}
+.btn:hover { border-color:var(--edge); filter:brightness(.96) }
+.primary { background:#2557a7; color:white; border-color:transparent }
+.primary:hover { background:#1d4687 }
+.publication { width:min(1120px,87%); font-size:15px }
+.sitebar { height:84px; border-bottom:1px solid var(--line); font-size:14px; font-weight:500 }
+.brand { font-size:21px; letter-spacing:-.045em; font-weight:600 }
+.brand svg, em, .publication a:not(.btn):hover, .article a:not(.btn) { color:var(--blue) }
+.hero { padding:clamp(40px,5vw,76px) 0; gap:2%; min-height:410px }
+.hero h1,.article h1 { font:500 clamp(54px,5.65vw,80px)/1.03 var(--serif); letter-spacing:-.047em; text-wrap:balance }
+.hero h1 em { font-weight:450 }
+.hero p,.article p,.article ol { color:var(--secondary); font-size:clamp(16px,1.35vw,19px); line-height:1.65 }
+.hero p { margin:19px 0 28px; max-width:455px; text-wrap:pretty }
+.hero .btn, .article .btn { min-height:46px; padding:0 20px; gap:14px }
+.hero a { font-weight:500 }
+.illustration { width:100%; aspect-ratio:510/390; background:center/contain no-repeat url("/library.svg") }
+.publication h2 { font:500 30px/1.15 var(--serif); letter-spacing:-.026em; margin-bottom:19px }
+#platforms { border-top:1px solid var(--line); padding-top:33px }
+.platform-list { gap:16px }
+.platform-link { display:flex; align-items:center; gap:15px; padding:21px 23px; border:1px solid var(--line); border-radius:8px; background:var(--surface); color:var(--ink)!important }
+.platform-link:hover { border-color:var(--blue) }
+.platform-link h3 { font-size:17px; font-weight:600; letter-spacing:-.02em }
+.platform-link p { font:12px var(--mono); color:var(--muted); margin:4px 0 0 }
+.platform-link > svg { color:var(--muted) }
+.mark { display:grid; place-items:center; width:43px; height:43px; border-radius:50%; flex-shrink:0 }
+.mark svg { grid-area:1/1 }
+.whatsapp { color:#237852; background:#e4f1e7 }
+.telegram { color:#267bab; background:#e0effa }
+.messenger { color:#475ecc; background:#e8eafd }
+.preview-note { margin:18px 0 32px; font-size:14px; color:var(--muted) }
+.publication footer { border-top:1px solid var(--line); padding:26px 0 40px; font-size:14px; color:var(--secondary) }
+.publication footer p { margin-top:4px; line-height:1.6 }
+.article { padding:68px 0; max-width:940px }
+.article h1 { margin:26px 0; font-size:clamp(42px,5vw,64px); text-wrap:initial }
+.article p:not(.platform-link p),.article ol { max-width:68ch; margin:20px 0 }
+.article h2 { margin-top:48px }
+.article ol { list-style:decimal; padding-left:1.3em }
+.article li { padding:6px }
+.article p a:hover { text-decoration:underline }
+@media(max-width:980px) {
+  .platform-link { padding:14px; gap:10px }
+  .publication { width:91% }
+  .hero h1 { font-size:5.9vw }
+}
+@media(max-width:767px) {
+  .publication { width:89% }
+  .sitebar { height:68px }
+  .sitebar nav { gap:13px; font-size:13px }
+  .sitebar .btn { padding:0 9px; min-height:34px }
+  .brand { font-size:18px; gap:4px }
+  .hero h1 { font-size:clamp(42px,11.3vw,62px) }
+  .hero { gap:20px; padding:42px 0 24px }
+  .hero .btn { min-height:42px; padding:0 14px }
+  .hero .flex { gap:16px; font-size:14px }
+  .illustration { width:min(80%,325px); margin:auto }
+  .platform-list { gap:9px }
+}
+@media(max-width:389px) {
+  .sitebar .btn svg { display:none }
+  .sitebar nav { gap:8px; font-size:12px }
+  .hero .flex { gap:10px }
+}

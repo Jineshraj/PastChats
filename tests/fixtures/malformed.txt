@@ -1,0 +1,6 @@
+Transcript starts here
+30.04.2025, 23:59 - Bo: Before
+31.04.2025, 23:59 - Ash: Impossible date
+[01/05/2025, invalid] Ash: Missing time
+01/05/2025, 00:01 - Bo: After
+No timestamp, keep me

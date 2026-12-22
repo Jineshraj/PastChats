@@ -1,0 +1,856 @@
+# PastChats implementation history and troubleshooting guide
+
+**Milestones 1–3 · From the original HTML prototype to local WhatsApp media archives**
+
+> **Milestone 3 follow-up.** The original verification runs below document the failures as they happened. The [follow-up checks](#milestone-3-follow-up) resolved the picker and download verification gaps and caught a separate issue with duplicate ZIP paths.
+
+The hardest bugs appeared when two parts of PastChats worked separately. The workspace could reopen offline while a first import still failed. The ZIP reader could stop while the database was still waiting. A browser could display a working library while the server that supplied the new build was unreachable. This guide follows those failures from the first symptom through the tests that confirmed the fix.
+
+## How to use this guide
+
+- [Milestone 1 — Static site and library](#milestone-1) covers setup, the prototype, folder safety, local persistence and the mobile layout.
+- [Milestone 2 — WhatsApp TXT](#milestone-2) covers transcript interpretation, Unicode, large conversations and two separate offline failures.
+- [Milestone 3 — ZIP and media](#milestone-3) covers ZIP safety, matching, playback, storage, cancellation, testing obstacles and deployment.
+- [Reproduction and regression checks](#regression-checks) gives commands and browser procedures with expected results.
+- [Remaining limits](#remaining-limits) lists unresolved checks and product boundaries.
+
+**Evidence.** This account uses the original milestone progress reports, command failures, browser observations, checked-in test cases and current source. The headings distinguish **observed failures** during development, **fixture cases** deliberately constructed to expose problems, and **design decisions** that prevent predictable failures. A successful safeguard test does not imply that a real user lost data. All chat examples and benchmark archives below are synthetic.
+
+| If you see this symptom | Start here |
+| --- | --- |
+| npm cannot resolve the registry or PowerShell rejects a command | [Initial setup](#setup) or [ZIP tooling](#zip-tooling) |
+| The current folder disappears off the right side of the screen | [Mobile breadcrumbs](#breadcrumbs) |
+| A folder seems missing after changing the preview URL | [Library identity and storage](#library-identity) |
+| A date is ambiguous or a message seems to span several lines | [Date order](#date-order) and [message boundaries](#boundaries) |
+| The workspace fails to reopen with the host stopped | [Offline installation](#offline-shell) |
+| The workspace reopens, but the first offline import fails | [Offline importer](#offline-importer) |
+| Two ZIP folders contain the same filename | [Attachment matching](#matching) |
+| A file is missing, corrupt, unlinked or unsupported | [Health report](#health) |
+| Cancel stays pending or the next import cannot start | [Cancellation investigation](#cancellation) |
+| The public page advertises ZIP while the workspace still says TXT | [Stale preview](#stale-preview) |
+
+## What changed at each milestone
+
+| Milestone | What became real | Persistent data added | Recorded checks at completion |
+| --- | --- | --- | --- |
+| 1 | Static public pages, private workspace, folders and empty conversation entries | Dexie v1 folders and conversations | 9 tests, build, typecheck, desktop, phone-width and offline reload checks |
+| 2 | WhatsApp TXT preview, confirmed save and virtualized reading | v2 message rows, conversation summary and perspective | 18 tests, build, typecheck, browser imports through 100,000 messages, cold offline importer check |
+| 3 | WhatsApp ZIP import, attachment viewing, galleries and health reports | v3 asset metadata and original file Blobs | 25 tests, build, typecheck, browser media, reload and cancellation checks |
+
+Test counts are cumulative. The original reference remains [the supplied HTML file](folio_private_chat_archive_manager.html). Current setup instructions are in the [README](README.md). The [architecture notes](docs/architecture.md) describe the resulting system.
+
+<a id="milestone-1"></a>
+## Milestone 1
+
+### 1.1 Starting with a prototype that appeared more capable than it was
+
+**Design decision.** The project started with the HTML prototype. Its controls, example conversations, media interactions and displayed hashes could make an interface demonstration look like a working archive. A visually convincing “import complete” state would tell us nothing about whether a selected file had been read, whether messages survived reload, or whether bytes were preserved correctly.
+
+We kept the original file outside the application and rebuilt its visual language in reusable components. The PastChats name, warm neutral surfaces, Newsreader headings, IBM Plex Sans interface text, IBM Plex Mono details, sidebar and breadcrumbs carried the design into the application. Locally packaged fonts, including Noto Sans Malayalam, let those choices work without a remote font service.
+
+Milestone 1 deliberately supported empty conversation entries. Creating one exercised the real library. A user could rename, move, favorite, open and delete it. Parsing began in Milestone 2 and actual media access in Milestone 3. This separation gave each milestone an observable success condition.
+
+**Verification.** [The export test](tests/export.test.mjs) calculates the SHA-256 of the supplied HTML and compares it to the recorded original value.
+
+```text
+41819bbdb3b13732f20961885ea7c5d3ff16970d3012fbefc5a9b1731899de63
+```
+
+This checksum detects changes to the reference file. It says nothing about the authenticity of an imported conversation. If the check fails, inspect the file and line endings before considering any update to the expected value.
+
+<a id="setup"></a>
+### 1.2 npm could not resolve the package registry
+
+**Observed failure.** Early in setup, querying the Next.js version produced `ENOTFOUND` from `getaddrinfo` for the npm registry. This happened before the application could be compiled. Changing TypeScript or the Next.js configuration would not have resolved the lookup.
+
+**Investigation and fix.** We checked what was available locally and retried the registry query with network access available to the setup command. The retry returned Next.js 16.5.3. The installation completed, the expected packages and local font files were present, and the project subsequently built and typechecked. The failed lookup alone cannot distinguish a transient DNS outage from a restriction on the command's network access.
+
+**If it recurs on Windows**, start in the directory containing [package.json](package.json). Use the lockfile for an existing checkout. The registry query below is a separate connectivity diagnostic and may return a newer version today.
+
+```powershell
+node --version
+npm.cmd --version
+npm.cmd config get registry
+npm.cmd view next version --fetch-retries=1
+npm.cmd ci
+```
+
+Installing dependencies is a development operation. The browser workspace has no need to contact npm. Do not relax the workspace's content security policy to solve an installation problem.
+
+### 1.3 Making public pages discoverable without publishing the archive
+
+**Design decision.** The home page needed platform-specific content that search engines could read. A user also needed to browse private folders and open arbitrary conversations created long after the site was built. Generating a public route per conversation would make those requirements conflict.
+
+We split the application at the route level.
+
+| Surface | Implementation | Check |
+| --- | --- | --- |
+| Home, platform pages and guides | Next.js App Router with static export and trailing slashes | Eight public routes have distinct titles, descriptions, canonical paths and sitemap entries |
+| Workspace | A static shell at `/app/` with a client-side library | Workspace metadata contains `noindex` and the sitemap omits it |
+| Library navigation | URL fragments hold a platform key or a local ID | Browser Back changes the selected item without putting folder names or message text in the URL |
+
+The eight public routes are the home page, guide index, three platform overviews and three guides. The workspace loads the matching records from the current browser. A copied archive URL cannot deliver the underlying conversation to another profile. The fragment can still be visible in browser history. The privacy boundary comes from local storage and local processing. Search-engine directives only control indexing.
+
+**Deployment detail.** [Next configuration](next.config.ts) generates a static export. The host serves the contents of `out/` at the domain root. Before a public build, set `SITE_URL` to the intended HTTPS origin. Local metadata otherwise uses the development origin. A test that checks a canonical path can pass even if the chosen production domain is wrong.
+
+<a id="library-identity"></a>
+### 1.4 Keeping the library stable across renames, moves, reloads and different origins
+
+**Design decision.** Consider a conversation named “Family” inside a folder also named “Family”. If a name or path were its identity, renaming the folder could invalidate the conversation's location, favorite and recent entry. Two conversations with the same label could overwrite each other.
+
+[Library rules](src/core/library.ts) assign stable IDs to new entries. Each item carries its parent ID and platform. A move changes the parent while preserving the item ID. A rename changes the label. Favorites and last-opened time are properties of the conversation itself. The sidebar and main view subscribe to the same Dexie-backed metadata through [the library database](src/db/library.ts). The active ID follows the URL fragment through the browser's `hashchange` event.
+
+We separated three kinds of state.
+
+| Storage | Belongs there | What a failure means |
+| --- | --- | --- |
+| IndexedDB, database `PastChatsDB` | Folder tree, conversations, later messages and files | If storage cannot open, the workspace reports a library error |
+| Local storage, key `pastchats-ui` | Theme, sidebar width and collapsed state | Preferences can fall back to defaults or last only for the session |
+| Service worker cache | The static workspace and its application resources | The UI may fail offline even when the archive still exists in IndexedDB |
+
+**A recurring source of confusion.** The hostname, protocol, port and browser profile matter. A test archive created on `127.0.0.1:3102` will not appear in the library on `127.0.0.1:3000`. Even `localhost` and `127.0.0.1` are different hostnames. We deliberately used separate test origins to keep fixtures out of the regular library.
+
+**Recovery rule.** Check the original URL and profile before investigating missing data. Never begin by clearing site data. That can erase the only browser copy of an archive. Clearing site data, eviction, private browsing and profile deletion remain risks even after many successful refreshes. Keep independent original exports.
+
+### 1.5 Preventing impossible folder trees and accidental oversized deletions
+
+**Fixture cases.** An unrestricted Move menu could allow a folder to be moved into its own child. Following the parent chain would then loop. A stale delete confirmation could also cover fewer items than the eventual deletion.
+
+We centralized these decisions in `planChange`, `subtree`, `destinations` and `pathTo`. The same rules support the interface and validation at write time.
+
+1. A fresh database seeds WhatsApp, Telegram and Messenger. The library root is virtual. Platform roots cannot be renamed, moved or deleted through ordinary actions.
+2. The destination list excludes conversation rows, the current parent, other platforms, the moving item and every descendant. The change planner repeats validation before accepting a move.
+3. Breadcrumb construction checks for a repeated item instead of traversing a circular chain forever.
+4. Deletion computes the affected set and compares its size with the number confirmed in the dialog. If it differs, the user must review the contents again. The database applies the change in a single transaction.
+5. As new tables appeared in Milestones 2 and 3, deletion grew to remove message, asset and file ranges belonging to the removed conversations. An orphaned Blob would otherwise continue occupying storage after its conversation disappeared.
+
+**Exact regression case.** A folder containing one child folder and one chat has three entries including itself. A confirmation for one entry is rejected. A confirmation for three returns those three IDs. [Library tests](tests/library.test.mjs) also reject moves to the folder itself, its descendant, a conversation, another platform, the virtual root or a nonexistent parent.
+
+**Limit.** The count check catches a changed size. A different subtree with exactly the same number of items can pass this particular check. The test validates the planner's returned IDs and count handling. It does not simulate every multi-tab race.
+
+### 1.6 Comparing names without damaging multilingual text
+
+**Fixture case.** Two strings can look like “Café” while one stores an accented character and the other stores a letter followed by a combining mark. A raw equality check could accept both names in the same folder. Lowercasing every stored label would change what users typed.
+
+We trim outer whitespace, reject an empty name, and use NFC normalization plus lowercasing for the sibling-folder comparison. The displayed name retains the user's case and spelling after trimming. The same folder name can occur under a different parent. Conversations have their own identities and can share a name.
+
+[The tested nested path](tests/library.test.mjs) includes `കുടുംബം 👨‍👩‍👧‍👦`, `旅行` and `ഓർമ്മകൾ 🌻 مرحبا`. The test also checks a Malayalam rename and a decomposed accent collision. The later browser check verified a renamed label, emoji, favorite and folder move after the host was stopped and the workspace reloaded.
+
+<a id="breadcrumbs"></a>
+### 1.7 The current location disappeared on narrow screens
+
+**Observed failure.** During the Milestone 1 phone-width check, a long breadcrumb path obscured the current folder or conversation. The tree and selected ID were correct. The visible area of the breadcrumb strip showed the earlier part of the path.
+
+**Why a scroll bar alone was insufficient.** A horizontal strip can scroll and still start at its left edge. Adding a deeper folder, renaming the current item or changing the available width can put the most useful label outside the visible area.
+
+**Fix.** [Workspace styles](src/app/app/workspace.css) allow horizontal scrolling, keep the labels on one line and cap the width of an individual breadcrumb button at 40% of the viewport on mobile. [Workspace logic](src/features/library/Workspace.tsx) keeps a reference to the navigation element, moves the viewport to the end with `scrollLeft = scrollWidth`, and repeats the adjustment with a `ResizeObserver`. It also reruns when the library becomes available, the active ID changes or the current label changes. Cleanup disconnects the observer.
+
+**Verification.** We repeated the production build, typecheck and nine tests and revisited mobile navigation. For a visual regression check, create a deep path with long mixed-script labels, open the last item, rename it, then narrow and widen the window. The current end of the path should remain visible and ancestors should still be reachable by scrolling.
+
+### 1.8 The local preview timed out despite a successful static build
+
+**Observed failure.** The first browser attempt on the separate test port timed out. A direct request to the loopback address also failed. The diagnostic process check did not find a running Node process in that context. The build and nine tests had already passed.
+
+**Fix and verification.** We ran the preview in a session that stayed available to the browser and used a separate reachable port for the workspace checks. We verified the public page, performed actual library mutations, then intentionally stopped the host and reloaded the workspace. The latter was the offline test. Simply seeing the startup message in a terminal had not established that the browser could reach the server.
+
+A similar symptom returned in Milestone 3 with an extra complication. By then, an older cached workspace could make a stopped server look healthy. See [the stale preview investigation](#stale-preview).
+
+<a id="milestone-2"></a>
+## Milestone 2
+
+### 2.1 Android and iPhone exports used different message boundaries
+
+**Fixture case.** A parser that splits every line at a dash misses bracketed iPhone messages. A parser that splits every colon would mistake the clock and “5:30” in a message for sender separators. System notifications sometimes have a valid timestamp and no sender at all.
+
+These lines come from [android.txt](tests/fixtures/android.txt) and [ios.txt](tests/fixtures/ios.txt). The first example contains a narrow space before the period marker.
+
+```text
+18/06/2025, 9:16 am - മീര: നമസ്കാരം 🌻
+ഇന്ന് വൈകുന്നേരം കാണാമോ?
+19/06/2025, 12:01 pm - Alex: Meet at 5:30?
+[12/30/24, 23:59:01] Lee: Yes!
+See you there 🌙
+[12/31/24, 00:01:00] Jamie changed the group name
+```
+
+**Fix.** [The WhatsApp parser](src/core/parsers/whatsapp.ts) first asks whether a line looks like a date-bearing header. It then tries bracketed and dash-separated forms, validates the timestamp, and only then looks for the sender separator in the remaining text. It accepts a colon followed by a space, tab or end of line. Valid timestamps without recognized authorship become system entries.
+
+The parser interprets the opening Malayalam message and its second line as one entry. It preserves the colon within Alex's message and treats the change of group name as a system event. In the full Android fixture there are six entries, two participants and one system entry. The iPhone fixture also includes an Arabic sender and an invisible direction mark.
+
+**Limit.** A pasted transcript inside a chat can resemble a real new header. Colons in names or notification text can confuse the authorship rule. Identical display names cannot establish separate identities. We retain the source text so an incorrect interpretation can be investigated.
+
+<a id="date-order"></a>
+### 2.2 Both date orders could be valid, with different results
+
+**Fixture case.** [ambiguous.txt](tests/fixtures/ambiguous.txt) contains two dates where both leading numbers are at most twelve. Either reading produces legitimate calendar dates. Choosing the browser's locale could silently move messages into the wrong month.
+
+| Source text | Day first | Month first |
+| --- | --- | --- |
+| `03/04/2025, 12:00:03 AM` | 3 April 2025 at 00:00:03 | 4 March 2025 at 00:00:03 |
+| `04/05/2025, 01:00:00 PM` | 4 May 2025 at 13:00:00 | 5 April 2025 at 13:00:00 |
+
+**Fix.** For each recognized timestamp the parser attempts day/month/year, month/day/year and four-digit year/month/day. Each valid interpretation earns a vote. A date such as `18/06/2025` resolves a day-first interpretation because there is no month 18. Counting across the file lets later lines resolve an ambiguous opening.
+
+The leading order determines the provisional preview. When the best valid scores tie, `needsChoice` blocks confirmation. A manual override reparses the original file and refreshes the range, warnings and samples. If no valid time exists, the save stays disabled. The database save path also rejects an unresolved order or a missing valid start time.
+
+**Verification.** The automated checks compare the expected dates under both overrides. In the browser, a manual choice changed the displayed range and enabled confirmation. The preview gives the user a chance to catch a technically valid but implausible range before writing.
+
+**Limit.** A majority vote can still choose the wrong interpretation for a file with mixed formats. One order applies to the whole import. Two-digit years map to 2000–2099.
+
+### 2.3 Impossible dates, noon, midnight and timezone shifts
+
+**Fixture cases.** JavaScript date construction can normalize an impossible date into a later month. A phone export often lacks timezone metadata. Treating the recorded time as an instant in the reader's timezone could shift a midnight message onto another day.
+
+The parser applies these checks in sequence.
+
+1. It converts supported digits and strips directional controls in the parsing copy. It accepts ASCII, Arabic-Indic, Eastern Arabic-Indic, Devanagari and Malayalam digits.
+2. It checks the clock range. A period marker requires hours 1–12. Without a marker it accepts 0–23. Minutes and seconds must be at most 59.
+3. For a 12-hour clock, the hour modulo 12 maps midnight to zero. A PM marker adds 12. Thus 12:01 PM stays 12:01 and 12:00 AM becomes 00:00.
+4. It constructs a UTC component value and compares the resulting year, month and day with the input components. A normalized 31 April fails that comparison. The leap day 29 February 2024 passes.
+5. It uses matching UTC display rules to show wall-clock components consistently. This arithmetic makes no claim that the sender was in UTC. Original timestamp text is retained separately.
+
+Entries stay in export order even if time runs backwards. A warning records the reversal. The date range uses the minimum and maximum valid timestamps. Day separators follow the valid dates encountered in sequence. Names of months and many localized period markers remain outside the supported grammar.
+
+<a id="boundaries"></a>
+### 2.4 Preserving malformed entries and multiline messages at the same time
+
+**Fixture case.** Treating every unrecognized line as a new message would split ordinary paragraphs. Appending every unrecognized line to the preceding message would hide broken headers. Dropping them would make reconstruction impossible.
+
+[malformed.txt](tests/fixtures/malformed.txt) demonstrates the distinction.
+
+| Source line | What the parser encounters | Saved interpretation |
+| ---: | --- | --- |
+| 1 | `Transcript starts here` before the first timestamp | Visible unknown entry with line number 1 |
+| 2 | Valid 30 April timestamp | Ordinary message |
+| 3 | 31 April | Visible unknown entry with line number 3 |
+| 4 | Bracketed date with an invalid clock | Visible unknown entry with line number 4 |
+| 5 | Valid 1 May timestamp | Ordinary message |
+| 6 | `No timestamp, keep me` | Continuation of line 5 with its line break preserved |
+
+The header function distinguishes an ordinary line without a header from a malformed header-shaped line. The former can continue the preceding entry. The latter starts a separate unknown row. If a syntactically recognized header later fails calendar validation, its prefix is put back into its text so the source remains recoverable.
+
+**How we checked for loss.** The parser stores the original prefix, body, ending, first line, original timestamp and sequence. [Parser tests](tests/whatsapp.test.mjs) reconstruct the decoded transcript with this expression and compare it with the supplied text.
+
+```js
+rows.map(row => row.prefix + row.text + row.ending).join("")
+```
+
+This catches subtle edits to leading spaces, blank lines, punctuation, directional marks and the last newline that a message-count assertion would miss. The malformed example displayed three flagged entries in the browser. [invalid.txt](tests/fixtures/invalid.txt) produced no valid start time, so it could not create a misleading empty conversation.
+
+### 2.5 A chunk can end halfway through an emoji or a Windows newline
+
+**Fixture case.** Files are read in 512 KiB slices. A UTF-8 emoji can occupy four bytes. If one slice contains only the first byte, independently decoding that slice could produce a replacement character or fail. Windows CRLF also consists of two pieces. Counting a trailing CR and the next slice's LF separately can introduce a phantom blank line.
+
+**Fix.** `readLines` reuses one streaming UTF-8 decoder across slices. The decoder retains incomplete bytes. A separate text tail holds incomplete lines. If the last character of a non-final slice is a carriage return, the line reader waits for the next slice before deciding whether it belongs to CRLF. The parser also accepts standalone CR and LF. Invalid UTF-8 is rejected through fatal decoding, and NUL-containing data is rejected as binary or unsupported text.
+
+**Verification.** The regression test pads an ASCII line to 524,287 bytes, then appends either 🌼 or CRLF. The first slice ends exactly one byte into that addition. Both versions must reconstruct exactly. A separate test includes a byte order mark and direction controls. Valid multilingual content survives without normalizing the message body.
+
+### 2.6 Preventing a preview, failed save or cancellation from publishing partial data
+
+**Design decision and browser check.** A preview can be abandoned, the user can select a different date order, or the destination folder can disappear while the preview is open. Publishing a conversation at file-selection time would leave empty or incomplete records after those actions.
+
+[ImportDialog](src/features/import/ImportDialog.tsx) and [the dedicated worker](src/workers/import.worker.ts) use two phases.
+
+| Phase | Work performed | What persists |
+| --- | --- | --- |
+| Read | Parse on the worker, collect participants, warnings and date range, send up to three short samples | The preview and parsed rows remain transient |
+| Review | Change the conversation name, WhatsApp destination or date order | No archive write. A new read replaces the old worker when needed |
+| Save | Recheck the destination in a Dexie transaction and add rows in batches of 1,000 | The conversation and rows become visible together when the transaction commits |
+| Cancel or fail | Terminate an unconfirmed preview, or interrupt an active save and let the transaction roll back | Previous committed conversations remain intact |
+
+The dialog ignores messages from a superseded worker. This avoids an older result overwriting a newer file choice. The worker retains the full parsed array while the dialog holds only preview information. Batch size controls how many rows are written per call. It does not turn the import into a series of independently committed partial saves.
+
+**Verification.** Cancelling a separate 100,000-message browser save left no partial conversation in the library. The ZIP implementation later introduced a new wait inside this transaction and required a separate [cancellation fix](#cancellation). A cancellation received after a successful commit cannot undo that commit.
+
+### 2.7 Reading 100,000 messages without rendering 100,000 bubbles
+
+**Performance challenge.** Moving the parser into a worker addressed CPU work during import. It did not address the cost of loading every message into React or mounting thousands of variable-height elements while scrolling.
+
+We separated the problem into three parts.
+
+- **Storage.** Version 2 added a message table keyed by `[conversationId+sequence]`. A folder listing can read conversation metadata without loading message bodies. Sequence preserves file order even when timestamps repeat.
+- **Reads.** [Timeline](src/features/viewer/Timeline.tsx) converts the visible and nearby virtual row indexes into aligned 128-row page boundaries. It queries just that range. A cleanup flag prevents a delayed read for an older range from replacing the current view. An incomplete range triggers a visible retry path.
+- **Rendering.** TanStack Virtual estimates row height, measures actual rendered elements and keeps a small additional margin of rows. The layout reserves the total scroll height without mounting every message. First and Last jump to the appropriate index. Multiline messages and later media can change a row's measured height.
+
+Sender color uses the sender's participant position. **My Perspective** stores a selected display name on the conversation and changes alignment. Switching back to neutral removes that alignment without rewriting messages. The Android fixture retained Malayalam text, emoji and the selected perspective after refresh.
+
+**Recorded Milestone 2 performance.** These final measurements came from [the parser benchmark](tests/performance.test.mjs) on the development machine. Browser checks happened separately.
+
+| Messages | UTF-8 bytes | Parser time | Browser evidence |
+| ---: | ---: | ---: | --- |
+| 10,000 | 563,894 | 235 ms | Beginning and end rendered |
+| 50,000 | 2,863,894 | 922 ms | Beginning and end rendered |
+| 100,000 | 5,738,895 | 1,923 ms | Final message reached and reload passed |
+
+The final offline 100,000-message check had 16 message articles mounted at the end. An earlier pass had 15. The exact count varies with layout and measurements. A useful regression condition is that mounted rows stay close to the viewport size as the archive grows. The parser timings exclude IndexedDB writes and rendering. Preview memory still grows with the number and length of parsed messages.
+
+<a id="offline-shell"></a>
+### 2.8 First offline failure — the workspace could not reopen
+
+**Observed failure.** Online imports and large timeline tests passed. After the test host stopped, the workspace failed to reload as expected. Milestone 1 had passed an offline shell test, so relying on the earlier result would have missed this regression.
+
+**Diagnosis.** The preview server applied a network restriction that also blocked the service worker from fetching the application resources it needed during installation. A successful online visit could render directly from the server even when the offline cache was incomplete. The restriction served a privacy purpose in the archive document, but applying it to the installer prevented the installer from doing its job.
+
+**Fix.** We separated the responsibilities in [the preview server](scripts/preview.mjs), [the post-build script](scripts/offline.mjs) and [the service worker](scripts/service-worker.js).
+
+| Context | What it needs | Relevant policy or behavior |
+| --- | --- | --- |
+| Archive HTML | Local scripts, styles, fonts and local worker startup | `connect-src 'none'` and `worker-src 'self'` |
+| Service worker | Fetch known application resources from the same origin during install | Separate `connect-src 'self'` on the worker script, versioned cache and explicit asset list |
+| Import worker in the final design | Read the user-selected file and write local data | Standalone script with no network requirement and a restrictive response policy |
+
+The service worker ignores non-GET requests, different origins and paths outside its generated list. Installation caches application resources. Activation removes obsolete PastChats shell caches. Folder data and original files belong in IndexedDB. The workspace also reports an initial installation failure or an unavailable offline mode.
+
+**Result.** The library could reopen with the host stopped and previously saved entries were present. That proved that the shell was available. The next test uncovered a different fault.
+
+<a id="offline-importer"></a>
+### 2.9 Second offline failure — the library opened but a first import failed
+
+**Observed failure.** Selecting an iPhone TXT file with the server stopped still failed after the workspace itself could reopen. A developer who had already imported online could have missed this because prior loads can leave scripts available in browser caches.
+
+**Investigation.** We inspected the production output and found the worker bootstrap and dependencies in generated `/_next/static/` chunks. The workspace was scoped below `/app/`. The generated startup path involved additional files outside that path. We tried broadening service worker coverage. The importer still failed to start offline. That result ruled out treating a wider scope alone as a complete fix. The precise failed request in every browser was never established.
+
+**Final fix.** We restored the narrower scope and removed the split startup path from the importer.
+
+1. The `worker` script in [package.json](package.json) bundles the TypeScript importer and dependencies into a standalone browser script with esbuild.
+2. The worker is generated at `public/app/import-worker.js` before development and production builds. The static export includes it at `/app/import-worker.js`.
+3. The dialog starts a worker at that fixed local URL. The post-build script explicitly includes it in the generated cache list and version digest.
+4. The export test verifies the resource exists in the installed cache and scans the built importer for common network calls. This check is useful regression evidence, with a narrower scope than a full security audit.
+
+**The decisive test.** We used a fresh loopback origin, loaded the workspace online, and stopped the host before the first import on that origin. We imported the iPhone transcript into a nested folder, reopened it after refresh, then imported 100,000 messages into the platform folder and reached the last message. The iPhone conversation also rendered at a 390-pixel viewport.
+
+**Maintenance lesson.** The offline shell, offline reopening of an existing conversation and a first offline import are three different checks. Run all three. After editing worker dependencies during development, regenerate the worker and reopen the dialog. A production offline test needs a fresh production build so the cache digest includes the new worker.
+
+<a id="milestone-3"></a>
+## Milestone 3
+
+<a id="zip-tooling"></a>
+### 3.1 Windows tooling blocked the first zip.js installation and fixture setup
+
+**Observed failures.** PowerShell rejected the unquoted package name in the initial install command. The diagnostic mentioned the splatting operator and `@zip`. The shell was interpreting the argument before npm could process it. This had a different cause from the Milestone 1 registry failure.
+
+The quoted command succeeded and installed zip.js 2.28.0 during implementation.
+
+```powershell
+npm.cmd install "@zip.js/zip.js" --no-audit --no-fund
+```
+
+This is the historical fix for adding the package. A checkout with the current lockfile only needs the normal dependency installation. Another inspection command used a Bash-style brace expression for multiple JavaScript filenames. PowerShell reported a missing argument. Passing explicit file paths or using `Select-String -Path` with a list avoided the syntax mismatch.
+
+**Fixture challenge.** We needed valid media containers to distinguish successful playback from unsupported playback and actual file corruption. A random byte string named `voice.opus` would fail before the browser even attempted to decode Opus. The environment had Pillow but lacked several video tooling options. We used a local Windows FFmpeg executable in a temporary fixture-tools directory to generate a real tone, test video and deliberately less portable codec samples.
+
+The [fixture generator](tests/fixtures/generate.py) uses Python, Pillow and local FFmpeg. These tools are only used to create synthetic examples. The distributed workspace does not install or run FFmpeg, invoke an external transcoding API or upload private media. Existing small ZIP fixtures can be tested without regenerating them.
+
+### 3.2 A convenient ZIP library could bring in an unwanted resource loader
+
+**Design decision.** The import worker already had to start offline. The ZIP library offered optional codec and worker loading paths, including a possible fetch for WebAssembly support. An optional resource request would be difficult to reconcile with a self-contained importer and the existing network checks.
+
+We use the zip.js core entry point, a File-backed `BlobReader`, native compression streams and `useWebWorkers: false` for zip.js itself. The last option can be confusing. ZIP work already runs in PastChats' dedicated import worker. It prevents the library from starting additional workers.
+
+[The build-time network guard](scripts/no-network.js) replaces free fetch references in that bundle with a function that throws locally. The preview also restricts the worker's connections. The production export test reads the actual bundle from the generated application cache. This combination removes the need to download a codec during import. It also means browser support for native decompression matters. A browser without the necessary local features may fail to read an archive.
+
+### 3.3 A ZIP may contain several TXT files and only one conversation
+
+**Fixture case.** An iPhone export can contain `Family/_chat.txt` alongside `Family/Documents/notes.txt`. An Android example uses `Chat/WhatsApp Chat with Friends.txt`. Picking the first entry or insisting on one exact root filename would miss legitimate transcripts or import a document as a conversation.
+
+[The ZIP reader](src/core/zip.ts) finds text candidates inside nested paths. It tries these groups in order, preferring larger candidates within a group.
+
+1. A basename matching `_chat.txt` or `chat.txt`.
+2. Other TXT names containing WhatsApp.
+3. Remaining eligible TXT files.
+
+**The filename is a hint.** The candidate must also produce a recognizable timestamp through the actual WhatsApp parser. A damaged candidate or a text document with no usable timestamp need not hide another valid transcript. A manual date override that invalidates all times can still be corrected on the same transcript when automatic detection recognizes it.
+
+The preview identifies the selected path and warns when there are multiple eligible text files. Other readable files become attachments or unlinked gallery items. The worker imports one conversation per archive. It does not combine multiple chat histories automatically.
+
+**Regression test.** [ZIP tests](tests/zip.test.mjs) create a ZIP whose highest-ranked `_chat.txt` contains an ordinary text attachment. The valid transcript is called `other.txt`. The test requires selection of `other.txt` and a subsequent successful read of the skipped attachment. This protects against losing a candidate merely because it was inspected during discovery.
+
+**Residual ambiguity.** An unrelated TXT document can itself contain a WhatsApp-like timestamp. The first acceptable candidate wins. Check the source path, participants, message count and samples before confirming.
+
+### 3.4 Keeping ZIP metadata, expanded files and parsing work bounded
+
+**Design decision with deliberately hostile fixtures.** A small compressed file can describe much more output than the user expects. The directory, individual file sizes, number of messages and number of references can each consume memory independently. Checking only the size of the ZIP selected in the file picker would cover too little.
+
+The implemented limits are engineering choices for this milestone. They are neither WhatsApp export limits nor guarantees that every supported device can finish an archive at the maximum.
+
+| Resource | Enforced bound | Why it matters |
+| --- | ---: | --- |
+| Input ZIP and sum of declared expanded entries | 1 GiB each | Caps the input and overall expanded workload independently |
+| Central directory | 8 MiB | Bounds directory data before zip.js enumerates entries |
+| ZIP entries | 10,000 | Limits metadata and per-entry work |
+| Normalized path | 1,024 UTF-16 code units | Bounds the keys used for matching |
+| Expanded individual entry | 128 MiB | Bounds the size of one file assembled for storage |
+| Per-entry expansion | 250× | Rejects extreme compression ratios |
+| Transcript | 32 MiB and 250,000 parsed entries | Bounds text and parsed object growth separately |
+| Transcript candidates | 32 files and 64 MiB combined | Bounds repeated trial decoding and parsing |
+| Attachment references and detected links | 250,000 combined | Limits secondary indexing work |
+| One extraction during a save | 120 seconds | Bounds the Dexie wait for an individual file |
+
+**How the checks work.**
+
+1. Before handing the ZIP to the reader, preflight examines up to the final 65,557 bytes. It checks the end-of-directory record, comment length, disk and entry counts, directory length and offset. A truncated ZIP or unsupported directory layout can fail at this stage.
+2. Strict reading and overlap checks complement validation of the declared sizes. The importer rejects encrypted entries, symbolic links, traversal segments, invalid absolute paths and unsafe control characters. Directory entries and common macOS metadata are skipped for gallery purposes. The implementation never writes member paths into the user's filesystem.
+3. While extracting, a writable stream counts actual output bytes. It rejects excess output and verifies the final count. CRC checking catches damaged content. The next file is processed after the current file has been handled.
+4. The transcript parser and attachment index enforce their own record limits. A file of many tiny lines can be expensive even when its byte size is modest.
+
+**Verification.** Automated cases truncate a ZIP, supply an unsafe parent path, provide a ZIP without a usable transcript and create a highly compressible 1 MiB entry. The mixed fixture deliberately changes a byte of one stored file after generating the ZIP. This exercises per-entry CRC handling independently of directory validation.
+
+**Trade-offs.** The reader targets ordinary single-part stored and Deflate ZIPs. Oversized, ZIP64-directory, multipart and encrypted exports are outside the supported path. A legitimate repetitive export can hit a safety limit. CRC detects accidental damage and cannot establish author identity or authenticity. The importer still holds the parsed transcript, asset metadata and parts of the current file. Browser storage buffers, image decoding and the JavaScript runtime can add further memory pressure.
+
+<a id="matching"></a>
+### 3.5 Matching attachments when names collide
+
+**Fixture case.** Both `one/duplicate.jpg` and `Family/two/duplicate.jpg` exist in [Family.zip](tests/fixtures/Family.zip). One message refers to `duplicate.jpg`, another to `two/duplicate.jpg`. Storing files in a dictionary keyed only by the last component could overwrite one original or display the wrong person's photograph.
+
+[Attachment matching](src/core/archive.ts) recognizes common English Android and iPhone markers, omitted-media text and selected WhatsApp filename patterns. It builds separate lookup lists, retaining all candidates for a key. It normalizes slash direction and Unicode and removes display-direction marks for matching. It retains the original message content in storage.
+
+The search priority for a transcript at `Family/_chat.txt` is as follows.
+
+| Priority | Search | Example outcome |
+| ---: | --- | --- |
+| 1 | Exact path relative to the transcript directory | `two/duplicate.jpg` finds `Family/two/duplicate.jpg` |
+| 2 | Exact path from the ZIP root | A fully specified member path can match directly |
+| 3 | Case-insensitive relative path, then root path | A case change can be tolerated if one candidate remains |
+| 4 | Case-insensitive basename for a bare filename only | The unique Opus filename finds its file in the Audio directory |
+| 5 | Keep unresolved references visible | Two basename matches are ambiguous. Zero matches are missing |
+
+A collision at the best available priority stays ambiguous. The importer does not choose the first match on disk. The explicit path still resolves correctly in the same archive. Two entries with exactly the same normalized path retain different entry indexes. A separate test builds two such metadata records and checks that neither receives an arbitrary reference.
+
+**What users see.** Unlinked readable files remain available in galleries with their paths. Missing or ambiguous references appear in the timeline and relevant gallery. An omitted marker can only establish that a file was absent from this export. No application can reconstruct the original bytes from that placeholder. Localized markers outside the recognized patterns can remain ordinary text, with the corresponding file listed as unlinked.
+
+### 3.6 Estimating storage without relying on a promise of free space
+
+**Fixture case.** An archive can fit as a compressed file and exceed the remaining browser quota when expanded. Another tab may also write data between preview and confirmation. Even a correct estimate at preview time cannot reserve capacity.
+
+[The worker](src/workers/import.worker.ts) asks for the browser's storage estimate before returning the preview and again before the save. When both quota and usage are available, it compares their difference with a conservative estimate. The calculation rounds the following sum up to a whole byte.
+
+```text
+1.10 × declared attachment bytes
++ 2 × transcript bytes
++ 512 × message count
++ 2,048 × asset count
++ 1,048,576 bytes
+```
+
+The overhead allowances cover the text representation, rows, indexes and a margin. They are estimates. A missing browser estimate is disclosed in the preview. Known insufficient space produces a clear error. An unavailable estimate leaves the transaction as the final safeguard.
+
+**Atomic save.** [The database code](src/db/library.ts) validates the WhatsApp destination, extracts and adds original file Blobs sequentially, writes asset metadata and messages in batches of 1,000 and adds the conversation with its report. All those writes share one transaction. The worker records elapsed time and the estimated storage delta after the commit as an optional update. Failure to record a measurement cannot turn an already committed archive into a reported failed import.
+
+**How we proved rollback.** [The storage test](tests/storage.test.mjs) uses the bundled worker with fake-indexeddb. It temporarily makes the second add to the file table throw `QuotaExceededError`. Failing on the second write matters because the first file has already been accepted by the transaction.
+
+| Checkpoint | Conversations | Messages | Asset rows | File Blobs |
+| --- | ---: | ---: | ---: | ---: |
+| After injected failure | 0 | 0 | 0 | 0 |
+| After restoring normal writes and importing Family.zip | 1 | 14 | Report includes one corrupt entry | 10 |
+| After cancelling another import | 1 | 14 | No second conversation published | 10 |
+
+The first row is directly checked across all four stores. The test checks conversation, message and file counts after cancellation. The exception is injected in a test environment. We did not fill a user's disk or exhaust a real browser profile.
+
+<a id="cancellation"></a>
+### 3.7 The hardest failure — cancellation hung during ZIP extraction
+
+**Observed failure.** The initial ZIP abort test passed. It aborted the signal before asking the ZIP reader for an attachment. That established that a cancelled read was rejected. It did not cover cancellation during a database transaction that was already waiting for an extraction.
+
+**Why ZIP changed the problem.** A TXT save mostly waits on IndexedDB writes. ZIP saving adds a different asynchronous operation between those writes. Dexie needs the transaction to stay alive until the decompression promise produces a result. `Dexie.waitFor` does that. Closing the transaction underneath that wait, or waiting indefinitely for the stream to stop, can leave the request without a completion message.
+
+#### Attempt 1 — immediately abort the transaction
+
+The first approach connected the cancellation signal directly to the active transaction's abort method. A stronger test cancelled after the worker had begun reporting extraction progress. The Node test runner reported a cancelled test rather than a normal assertion failure.
+
+```text
+failureType: 'cancelledByParent'
+Promise resolution is still pending but the event loop has already resolved
+```
+
+This distinction mattered. The runner had no final worker result to assert against. A test run showing zero failed assertions could still contain an unresolved cancelled test.
+
+#### Attempt 2 — let the ZIP stream settle before completing rollback
+
+We avoided directly aborting the transaction while an extraction was active, then checked the abort signal when the wait returned. The automated storage test now passed. In the browser, however, the synthetic 10,000-message ZIP reached the cancellation request at 20% and then stopped producing a terminal response. The follow-up Android import did not start.
+
+That discrepancy ruled out accepting the first green test as proof of a complete fix. The browser still depended on the pending asynchronous operation returning control. The offline cache was also a possible source of an older worker during repeated local builds.
+
+#### Final change — give the database wait an independent cancellation path
+
+The final implementation races the current extraction against a promise rejected by the abort signal. The following is simplified pseudocode for the relevant section of `saveImport`.
+
+```text
+Begin one database transaction
+For each original file
+    Check whether cancellation was already requested
+    Register a one-time listener that rejects the interruption promise
+    Start reading this entry with the same abort signal
+    Wait inside Dexie for the first result of extraction or interruption
+    Remove the listener in a finally block
+    Check the signal again before writing the Blob
+    Add the completed Blob to this transaction
+Check the signal between metadata and message batches
+Check before and after adding the conversation
+Commit only if the transaction callback completes successfully
+```
+
+The abort signal still asks the ZIP reader to stop. The independent rejection allows the database wait to finish even when the native stream has not finished closing. Throwing from inside the transaction gives Dexie control of rollback. Removing each listener prevents previous entries from accumulating abort handlers. The worker then reports cancellation to the dialog. A completed commit still wins a late cancellation.
+
+#### Proving the fix in the browser
+
+We temporarily traced the worker's cancellation handler, the interruption listener, the cleanup block and the transaction error path. The observed sequence reached the catch handler and returned a cancelled response. The next Android archive saved successfully. We repeated the test, checked the ordinary production worker and a separate copy of it, and repeated it with the workspace open.
+
+The folder contained exactly one large conversation, the one intentionally allowed to complete. The repeated small Android imports were expected. No cancelled large conversation appeared. The temporary trace scripts, local test pages and fixture copies were removed from the static export. The tests used a separate origin.
+
+**What the evidence establishes.** Cancellation completed repeatedly in the tested browser and the next import could write to the same database. The independent interruption path removes reliance on stream completion. The traces do not establish that every earlier stall had precisely the same low-level cause. Maintaining both the automated and real-browser checks matters.
+
+**Progress interpretation.** With attached file bytes, extraction accounts for the first 70% of save progress and message batches account for the remainder. Without attached bytes, message batches span the full save scale. A 20% cancellation refers to the displayed progress, not the twentieth file or 20% of elapsed time. A progress reading of 100% can precede the final transaction result. The worker's saved response confirms completion.
+
+### 3.8 Keeping media previews responsive and releasing memory
+
+**Design decision.** A folder listing should not read hundreds of megabytes of media. A thumbnail grid should not create a permanent browser URL for every stored file. Moving between chat and gallery views should not leave old image decoders and Blob URLs referenced indefinitely.
+
+Version 3 stores attachment descriptions and original bytes separately. `assets` and `files` both use `[conversationId+index]`. A second index `[conversationId+group+index]` lets [Gallery](src/features/viewer/Gallery.tsx) retrieve up to 48 descriptions for one group. Messages hold attachment metadata for inline display. Original Blobs remain in the file store until a preview or download requests them.
+
+[The attachment component](src/features/viewer/Attachment.tsx) handles the lifetime of a preview.
+
+1. An intersection observer watches a margin of 180 pixels around the viewport. Nearby items can begin loading before they scroll fully into view.
+2. A file read uses the conversation ID and entry index. A cleanup flag prevents an obsolete asynchronous request from publishing a new URL after the component has gone away.
+3. Where supported, the image decoder produces a bitmap and a canvas scales it to at most 480 pixels on its longest side. The temporary bitmap is closed in a cleanup block. If thumbnail generation fails, the component can fall back to the typed original.
+4. Images and WebP stickers use local image elements. Audio and video use native controls with metadata preloading. A full-screen dialog loads the original media. Closing it returns to the inline view.
+5. Preview cleanup revokes the generated URL and releases the local preview state. Download URLs are released separately after a short delay so the browser can begin reading the file.
+
+**Trade-offs.** Generating a small thumbnail can still require decoding a large source image. Scrolling an audio or video item out of range may stop playback. A canvas thumbnail can represent only a still frame of animated content. These lifecycle measures reduce retained work. They do not establish a fixed browser memory ceiling.
+
+### 3.9 A valid file extension did not guarantee playback
+
+**Observed fixture behavior.** The mixed archive contained a working WebM, an Opus voice note, a JPEG, a WebP sticker, an AVI with FFV1 video and an MP4 with MPEG-4 video. The test browser showed the expected JPEG and sticker, displayed the Opus controls with the clip duration and advanced the WebM test pattern during playback. The AVI and unusual MP4 could not be previewed.
+
+There are three distinct decisions.
+
+| Check | Question answered | Failure handling |
+| --- | --- | --- |
+| ZIP extraction and CRC | Can the member be recovered with the expected size and checksum? | A damaged entry is marked corrupt and no usable Blob is claimed |
+| Preview allowlist and header checks | Does the file resemble a supported type? | Unsupported or mismatched content remains stored for download |
+| Browser decoder | Can this browser display or play this particular file? | A native error marks the preview unsupported and updates the report |
+
+For example, an MP4 header can identify a container without identifying a playable video stream. [Header checks](src/core/archive.ts) intentionally do not promise playback. The viewer records a native failure through `recordPlaybackFailure` in [the database](src/db/library.ts). It checks that the asset was still counted as available before adjusting counts, so repeated failures do not repeatedly increment the unsupported total.
+
+Unsupported originals remain stored. The storage test compares the bytes of entries classified as unsupported during import with bytes extracted independently from the fixture. This comparison is separate from testing a browser's Download button. A damaged ZIP member that failed verification has no trustworthy extracted original to offer. Keep the source ZIP for investigation.
+
+### 3.10 Preventing imported documents and links from running active content
+
+**Fixture cases.** The mixed archive includes a text note containing literal script markup and an HTML file containing a remote image and script. A separate test presents HTML bytes under a JPEG filename. A document preview that inserted raw markup or opened an imported page in a frame could execute content or request a remote image.
+
+**Fix and checks.**
+
+- TXT, Markdown and CSV are rendered as plain React text inside a preformatted element. At most 32 KiB is read for the preview. The sample Malayalam note and the literal script text appeared as text in the browser.
+- HTML, SVG, PDF, Office files and unknown formats have no embedded document renderer. The HTML fixture showed an unsupported preview and a download control. The fake JPEG failed the expected image signature check.
+- A download uses the stored bytes with a binary content type, a sanitized basename and a protective suffix for selected active file extensions. Opening a downloaded file in another application is outside the workspace's protections.
+- The Links tab contains detected HTTP and HTTPS text with copy controls. The fixture produced two inert link rows. It does not request a title, thumbnail or remote preview. Repeated URLs can appear more than once.
+- The workspace allows local Blob images and media while blocking external network connections, frames and objects. The same restrictions appear in the exported document and the preview response policy. A static host with an additional older policy can still block Blob media, so compare its actual response headers with [the deployment policy](docs/architecture.md).
+
+These controls apply inside PastChats. A signature check is a preview eligibility check. It cannot certify that a downloaded file is safe to open elsewhere.
+
+<a id="health"></a>
+### 3.11 Making sense of a report with more categories than files
+
+**Observed fixture behavior.** After the browser attempted the relevant previews, the [Health dialog](src/features/viewer/Health.tsx) for Family.zip showed these values.
+
+| Metric | Value | Explanation |
+| --- | ---: | --- |
+| Messages | 14 | All parsed entries in the selected transcript |
+| Participants | 2 | Alex and മീര |
+| Original files saved | 10 | Includes unsupported files whose bytes were preserved |
+| Missing attachments | 2 | One reference to `lost.jpg` and one omitted-media marker |
+| Ambiguous references | 1 | A bare filename had two possible matches |
+| Corrupt ZIP entries | 1 | The intentionally damaged `broken.jpg` failed verification |
+| Unsupported previews | 3 | HTML, AVI and the MP4 after the browser reported its decoder failure |
+| Unlinked files | 1 | One duplicate image had no definitive message reference |
+| Attachment data | 96.4 KiB | The total size of saved attachment bytes |
+
+The gallery displayed 10 Media items, one Audio item, three Documents items and two Links. Gallery rows include unresolved references, and links take no file Blob. Health metrics also overlap. An unlinked file can still have been saved, and an unsupported file can still be downloaded. Adding every row of this table would produce an incorrect total.
+
+The pre-save report is based on directory information and transcript matching. Individual checksums and file headers become known during extraction. A codec issue can emerge only after the browser tries to play an item. Health therefore reflects the evidence collected so far. It does not continuously reread IndexedDB to detect later corruption. Older Milestone 2 conversations remain readable but lack the gallery index. Reimporting the original creates another conversation.
+
+### 3.12 The browser file picker and download automation timed out
+
+**Observed testing limitation.** The automated ZIP chooser did not reliably complete. Waiting for the browser download event also timed out. Neither timeout established whether the corresponding operating-system dialog would work for a person using the app directly.
+
+**Workaround.** We created a temporary test page on the isolated loopback preview. It constructed File objects from local synthetic ZIP fixtures and sent the same read and save requests to the built import worker. The resulting records were written to real browser IndexedDB. We then opened those records in the normal PastChats workspace and exercised the timeline, galleries, full-screen image, media controls, health dialog and reload.
+
+The helper supplied only test data. It bypassed the native file-selection step and the normal manual preview confirmation. Its fixture-loading code was excluded from the final export. The application itself continues to receive user-selected files locally.
+
+**What remains unverified.** The project tests establish that unsupported stored bytes match the fixture originals. They do not prove that the browser saved a file under the expected name to the operating system. The [manual checks below](#manual-zip) close that gap on a target browser. The distinction matters when diagnosing whether a failure occurred during import, preview or delivery to disk.
+
+### 3.13 Separating import time, disk growth and memory
+
+**Measurement problem.** The ZIP file size, size of stored originals, browser-estimated origin usage and memory in use during extraction answer different questions. Comparing them as though they represented the same resource can make a successful import look like an unexplained leak.
+
+| Synthetic archive | Entries in chat | File Blobs saved | Saved attachment data | Browser import time | Estimated storage increase |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Family.zip | 14 | 10 | 96.4 KiB | 0.12 s | 143.5 KiB |
+| large.zip | 10,000 | 64 | 64.0 MiB | 2.42 s | 66.6 MiB |
+
+The large fixture contained 64 separate 1 MiB binary files and a compressed transcript. We reopened its conversation after refresh and verified the recorded totals. The extra approximately 2.6 MiB of origin usage is consistent with additional message rows, metadata and indexes. The browser reports an origin-wide estimate, so we cannot attribute every byte of the difference to a specific table.
+
+**Timing boundary.** The worker adds the time spent preparing the preview to the time spent saving through the successful transaction commit. It excludes the time a person spends reviewing the preview, creation of the synthetic file and rendering the conversation. Measurements are best effort and can be absent if the browser lacks an estimate or the post-commit update fails.
+
+**Separate Node extraction measurement.** [The measurement script](scripts/measure-zip.mjs) opened the large fixture as a file-backed Blob, parsed and matched the transcript, read the members sequentially and sampled process memory during progress and after file reads.
+
+| Measurement | Start | Highest observed |
+| --- | ---: | ---: |
+| Process resident memory, including native allocations | 74.2 MiB | 156.1 MiB |
+| JavaScript heap in use | 11.7 MiB | 22.0 MiB |
+
+The Node run took 2.418 seconds. Its similarity to the browser timing is incidental. This run excludes browser IndexedDB writes and viewer decoding. Sampling can miss a short-lived peak. Heap memory is part of process memory, so adding the two columns or summing the two memory categories would double-count. Browser process memory remains unmeasured.
+
+<a id="stale-preview"></a>
+### 3.14 The regular preview still showed the previous milestone
+
+**Observed failure.** The updated build passed. The separate test origin had working ZIP media. Yet the regular workspace still advertised TXT imports only. A terminal had printed a startup address, and the browser could open the workspace. Those two observations made the server look healthy.
+
+**Investigation.** A direct request to the regular loopback port could not connect. The already-installed worker could serve a cached shell without that server. An old tab can also keep an earlier service worker active while a replacement waits. The problem involved both server reachability and the lifecycle of a cached application.
+
+**Fix.** We restarted the static preview in a context reachable by the browser. The public landing page, outside the offline workspace scope, now advertised TXT and ZIP. We navigated away from the older workspace and reopened it. The workspace then also advertised both formats. This preserved the local archive records.
+
+**Maintenance procedure.** Check the public page, the response from the server and the workspace separately. A cached workspace alone cannot establish that the new files are being served. After a production rebuild, allow an online visit to install the update, close all workspace tabs on that origin and reopen the same URL. Keep development and production previews on different origins when testing offline behavior. Avoid clearing the full site storage as an update mechanism.
+
+<a id="regression-checks"></a>
+## Reproduction and regression checks
+
+### A. Verify the build and every test group
+
+Use the Node version guidance in [the README](README.md). The original checks ran on Windows with Node 22.15. For an existing project with dependencies installed, run the following from the project root in PowerShell. Run each command only after the previous one succeeds.
+
+```powershell
+npm.cmd run build
+npm.cmd test
+npm.cmd run typecheck
+```
+
+Build first. Some checks skip themselves if the generated worker or static export is absent. A green summary with skipped tests is weaker evidence than the completed Milestone 3 result of **25 passed, zero failed, zero cancelled and zero skipped**.
+
+| Test file | Tests | What a failure points to |
+| --- | ---: | --- |
+| [export.test.mjs](tests/export.test.mjs) | 3 | Prototype checksum, metadata, sitemap, workspace policy or cache contents |
+| [library.test.mjs](tests/library.test.mjs) | 6 | Invalid tree mutation, Unicode names, deletion scope or identity |
+| [whatsapp.test.mjs](tests/whatsapp.test.mjs) | 6 | Header grammar, dates, encoding, reconstruction or chunk boundaries |
+| [performance.test.mjs](tests/performance.test.mjs) | 3 | Incorrect count, warnings or final row at 10k, 50k or 100k |
+| [zip.test.mjs](tests/zip.test.mjs) | 6 | ZIP discovery, reference matching, malformed data, limits or cancellation |
+| [storage.test.mjs](tests/storage.test.mjs) | 1 | Worker save, quota rollback, stored bytes or interrupted transaction |
+
+For a quick ZIP iteration, regenerate the worker before running the focused tests. This avoids exercising a stale compiled importer.
+
+```powershell
+npm.cmd run worker
+node --experimental-strip-types --test tests/zip.test.mjs tests/storage.test.mjs
+```
+
+### B. Reproduce the mobile and offline checks on an isolated origin
+
+1. Choose a free loopback port that has never loaded this build. Use only synthetic files. The example below starts a static preview in the current terminal.
+
+   ```powershell
+   $env:PORT = "3117"
+   npm.cmd run preview
+   ```
+
+2. Open `http://127.0.0.1:3117/app/` and let the production workspace install its offline resources. Keep the origin unchanged throughout this check. Avoid importing anything while the server is online if testing first offline use.
+3. Create nested WhatsApp folders with long multilingual names. Rename one, create an empty conversation, favorite it and move it. At 390 pixels wide, verify the current breadcrumb remains visible and earlier folders can be reached.
+4. Stop only this test server with Ctrl+C. Reload the workspace. Confirm the tree, move and favorite persist. If the shell fails to open, start at [offline installation](#offline-shell).
+5. Import [ios.txt](tests/fixtures/ios.txt) into the nested folder while the host remains stopped. Save, reopen and reload. If the shell works but preview fails, inspect [the importer bundle](#offline-importer).
+6. Try [ambiguous.txt](tests/fixtures/ambiguous.txt) under both date orders. Check that confirmation requires a choice. Then try [malformed.txt](tests/fixtures/malformed.txt) and verify the flagged lines are 1, 3 and 4.
+7. For larger TXT samples, use the optional command below. After importing the 100,000-message sample, press Last, verify `Synthetic message 100000 🌻`, reload and return to the end. Repeat in a separate import and cancel during saving. Confirm the library count is unchanged after cancellation.
+
+```powershell
+$env:WRITE_FIXTURES = "1"
+node --experimental-strip-types --test tests/performance.test.mjs
+```
+
+<a id="manual-zip"></a>
+### C. Reproduce ZIP matching, cancellation and downloaded-file checks
+
+1. Use [Android.zip](tests/fixtures/Android.zip) and [Family.zip](tests/fixtures/Family.zip) with the workspace's **Import chat** control. Confirm the preview selects the expected transcript path and accepts a WhatsApp destination. For Family.zip, compare the 14 entries and two participants before saving.
+2. Open the saved Family conversation. Verify the image caption, voice note, WebM, sticker and inert document text. Open and close a full-screen image. Check that the explicitly named duplicate resolves while the bare name is ambiguous.
+3. Visit Media, Audio, Documents, Links and Health. Check the [recorded report](#health). Codec-dependent counts may differ on another machine. A different native playback result alone does not prove corruption.
+4. To exercise the outstanding download check, save a known synthetic file using its download control. Compare its bytes against the corresponding intact ZIP member. The following optional PowerShell check uses Python's standard library and compares an unsupported AVI without opening it in a player. Replace the download path with the actual saved location.
+
+   ```powershell
+   $download = "C:\path\to\unsupported.avi"
+   python -c "import pathlib,sys,zipfile; z=zipfile.ZipFile('tests/fixtures/Family.zip'); data=z.read('Family/unsupported.avi'); sys.exit(0 if data==pathlib.Path(sys.argv[1]).read_bytes() else 1)" $download
+   $LASTEXITCODE
+   ```
+
+   An exit code of zero indicates equal bytes. Investigate any error or nonzero result. This procedure is provided for repeatable verification. The operating-system save step was not observed during the automated browser run.
+
+5. For the optional large ZIP, follow the [fixture-generation instructions](docs/zip-import.md). Regeneration rewrites the small fixtures too, so use an isolated working copy if their existing bytes need to stay fixed. The already generated large sample can be measured directly with `node --experimental-strip-types scripts/measure-zip.mjs`.
+6. Record the initial library count, start a large ZIP import, then cancel during extraction. Verify the progress state ends, no additional conversation appears after refresh and a small Android import immediately succeeds. Repeat during the message-writing phase. The automated storage test provides the additional table-level checks that are invisible in the UI.
+7. Complete one large import. Compare the stored byte count, elapsed time and estimated usage change in Health. Check that the second page of Documents is reachable for 64 binary attachments. Report measurements with the browser, sample size and phase being measured.
+
+<a id="remaining-limits"></a>
+## Remaining limits and how to interpret them
+
+| Area | Status at the end of Milestone 3 |
+| --- | --- |
+| Permanence and recovery | IndexedDB survives ordinary refreshes. Site data loss can remove the library. Keep independent original exports. Portable backup and restore are still pending. |
+| Privacy | The workspace processes the selected data locally. The controls and tests described here do not provide application-level encryption or constitute a full security audit. |
+| Parser accuracy | Numeric dates and several writing systems are supported. Localized headers, sender names with delimiters, pasted logs and mixed date orders can still require review. |
+| Attachment matching | Explicit paths and unique names work. Missing bytes, ambiguous duplicates and unrecognized localized markers require the source export or human review. |
+| Media | Playback depends on native browser decoders. Document previews are limited to plain text. There is no transcoding. |
+| Existing conversations | Older imports stay readable. Importing again creates a separate conversation. Automatic merging and deduplication remain pending. |
+| Browser verification | Physical devices, additional browser engines, native ZIP picker completion, final operating-system downloads and browser peak memory remain unverified in the recorded Milestone 3 run. |
+| Scope | Telegram and Messenger folders exist. Their parsers, search, filtering, text-only sharing and portable backup belong to later work. |
+
+<a id="milestone-3-follow-up"></a>
+### Milestone 3 follow-up
+
+**Duplicate paths.** The initial fixture tested identical basenames in different folders. A metadata-only test also passed two objects with the same full path directly to the matcher. Neither test asked the ZIP reader to accept two actual entries at the exact same path. When we generated that archive, zip.js in strict archive mode rejected it before the matcher could run.
+
+The reader now allows the duplicate-name and unsorted-directory warnings explicitly. It keeps strict filename validation, checks local headers, rejects appended data and checks the first offset, declared sizes and total compressed length. A test renames a member in both ZIP headers while retaining different contents. Both original files remain readable, the preview warns about the duplicate path and the message stays ambiguous.
+
+**Gallery consistency.** A generic omitted marker was previously classified as a document by the filename fallback. New imports route omitted media into Media and voice notes into Audio. An omission cannot resolve to a file of the same name. Family.zip now shows 11 Media, one Audio, two Documents and two Links rows. Playback failures recorded in the gallery are checked against the current message page on reload. The browser confirmed that the unsupported MP4 remained flagged.
+
+**Verification gaps closed.** A repeat browser check selected Family.zip through the regular file input, reviewed the transcript and confirmed the import. The downloaded notes.txt matched all 68 bytes of the original. The local benchmark measured a 5.22 MiB page-and-worker memory snapshot during the large preview. Peak browser usage remains unknown. See [the repeatable benchmark and final measurements](docs/zip-import.md). The production build, typecheck and all 27 tests passed, including eight ZIP tests.
+
+### What to record when a new problem appears
+
+For future incidents, record the build and browser, the original symptom, whether the origin was fresh or previously cached, the smallest synthetic fixture that reproduces the behavior, the expected and actual results, the first attempted fix, the final change and the regression check. For import failures, include the phase, progress percentage, record counts before and after reload, and whether the next import succeeds. Keep private messages, participant names and original user attachments out of diagnostic notes.
+
+## Milestone 3 incident log from the repeat verification
+
+This addendum expands the [earlier follow-up](#milestone-3-follow-up). It records what failed during the second pass, how we isolated each cause, and which checks now pass. The earlier measurements and open questions describe the original run. The results here describe the later build.
+
+### 3.15 A duplicate-path test passed at the wrong layer
+
+**What we saw.** The original mixed-media fixture contained two pictures called `duplicate.jpg` in different directories. That case passed. We also handed two identical path strings to the matching function and confirmed it reported an ambiguous reference. Both checks appeared to cover duplicate filenames.
+
+When we tried a ZIP with two real members at the exact same path, the suite finished with **26 passes and one failure**. The failing test was `two ZIP members with exactly the same path keep independent original bytes`. The importer returned the following error.
+
+```text
+ZIP verification failed. Check the archive and transcript for damage.
+```
+
+**Why the previous tests missed it.** Different directories give the two pictures different full paths. The metadata-only test bypassed the ZIP reader entirely. In the failing case, zip.js detected the repeated path while finishing directory enumeration. Its strict archive mode rejected the file before our matching function could decide what to do with the two entries.
+
+**How we built a reliable reproduction.** The test ZIP writer normally prevents the creation of duplicate paths. We wrote two equal-length paths, `data/a.bin` and `data/b.bin`, with different payloads, `one` and `two`. After closing the ZIP, we replaced the second path with the first in the member header and the central directory. The equal lengths kept the offsets intact. Both payloads retained their original checksums. The transcript referred to `data/a.bin` once.
+
+**What changed.** [The ZIP reader](src/core/zip.ts) now uses balanced directory parsing with explicit validation. It accepts duplicate-name and unsorted-directory warnings. It rejects other directory warnings. Strict filename validation, local filename and header comparisons, entry overlap checks, CRC verification and output limits remain enabled. The preview explains that repeated paths are preserved separately.
+
+**What proves the fix.** [The regression test](tests/zip.test.mjs) opens the binary ZIP, checks for the duplicate-path warning, verifies the message is ambiguous and reads both entries independently. It must recover `one` followed by `two`. Checking only the number of saved files would miss a bug that saved the first payload twice. The corrected test passed.
+
+### 3.16 Accepting duplicate names required additional malformed-archive checks
+
+**Risk identified during the fix.** Changing the archive parser's strictness could admit unrelated directory inconsistencies. We needed a way to distinguish a harmless name collision from implausible offsets, lengths or trailing content.
+
+**Checks we added or retained.**
+
+| Input condition | Expected handling | Why it matters |
+| --- | --- | --- |
+| Two entries have identical names but distinct contents | Preserve both by entry index and flag the reference | A path alone cannot identify the intended attachment |
+| Central directory lists entries out of physical order | Permit this warning while applying entry validation | Directory order alone does not establish corruption |
+| The first local entry begins at a nonzero offset | Reject the archive | This importer expects a standard export starting at the first member |
+| Declared compressed sizes add up to more than the ZIP file contains | Reject before attachment extraction | The directory claims more compressed data than the file can hold |
+| Extra bytes follow the end record | Reject the archive | Unexpected trailing data falls outside the supported format |
+
+We extended the malformed-archive test with two modifications to the valid Android fixture. One appends trailing data. The other reads the directory offset from the end record and changes the first member's declared compressed length to one byte more than the entire input. Both must be rejected. These checks run alongside the existing truncated-directory, unsafe-path, missing-transcript and excessive-expansion cases.
+
+### 3.17 A source or storage failure could be mistaken for a damaged attachment
+
+**Found during code review.** The reader tries other TXT candidates when an individual text attachment cannot be decoded. During saving it can also mark a damaged member as corrupt and continue with the rest of a usable archive. Those recovery paths were too broad. They could catch an error indicating that the source file had become unreadable or that the browser had run out of storage.
+
+**Why this mattered.** Continuing after an actual CRC failure can be useful. Continuing after losing access to the source could classify several healthy attachments as corrupt. A quota failure needs to end the save so the transaction can roll back.
+
+**Fix.** The ZIP reader now propagates `QuotaExceededError`, `NotReadableError` and `NotFoundError` through candidate selection and member extraction. [The worker](src/workers/import.worker.ts) checks quota errors before the generic read-error branch. During preview this lets it explain a storage problem before any archive is created. During save, the exception escapes the transaction callback so Dexie can roll back pending writes.
+
+**Evidence boundary.** [The storage test](tests/storage.test.mjs) injects a quota error on the second database file write and verifies that all four new record sets are empty. We did not physically disconnect a storage device or reproduce every browser-specific source-read exception. The latter cases are defensive handling identified during review.
+
+### 3.18 Omitted media appeared under Documents and could match a misleading filename
+
+**Symptom.** The mixed fixture initially showed ten Media rows and three Documents rows. One of those document rows was the WhatsApp marker `<Media omitted>`. It had no extension, so the ordinary filename classifier fell back to a document. A similarly named archive member could also be mistaken for the missing file.
+
+**Fix.** [The attachment matcher](src/core/archive.ts) now interprets recognized omission markers independently of filename matching. It creates a missing reference in the relevant gallery. A genuine file with the same label retains its own entry and gains no reference from the marker.
+
+| Transcript marker | Gallery on a new import | State |
+| --- | --- | --- |
+| `<Media omitted>` | Media | Missing |
+| `image omitted`, `video omitted` or `sticker omitted` | Media | Missing |
+| `voice message omitted` or `audio omitted` | Audio | Missing |
+| `document omitted` | Documents | Missing |
+
+**Regression evidence.** The automated case included five omitted markers and a real file whose name was `voice message omitted`. All five references remained missing, and the real file retained zero references. The browser showed **11 Media rows and two Documents rows** on a fresh Family.zip import. There was still one Audio entry and there were still two Links. The number of stored originals stayed at ten. We corrected the classification without creating a file or recovering absent bytes.
+
+**Existing data.** Gallery assignments are stored at import time. This change affects newly indexed conversations. There was no bulk migration of older conversations. Reimporting creates a separate conversation, so the original should be kept until the replacement has been reviewed.
+
+### 3.19 Health remembered a failed codec while the chat still had the original preview state
+
+**Symptom and cause.** The MP4 fixture passed its container-header check during import. The browser rejected its codec when the gallery brought it into view. Health and the asset table recorded the failure, but each message also held a copy of the attachment metadata from import time. Reopening a chat could therefore attempt a preview that the gallery had already marked unsupported.
+
+**Fix.** [The message page loader](src/db/library.ts) collects the indexes of attachments still marked available on the requested page. It removes duplicate indexes, reads the corresponding asset metadata in one bulk operation and applies the recorded unsupported state to the rows returned for display. Text-only pages skip the additional lookup. This operation does not fetch the original file Blobs or scan every message in the conversation.
+
+**Browser verification.**
+
+1. We opened the freshly imported Family.zip conversation. Health initially showed two unsupported previews, covering the HTML file and AVI.
+2. We scrolled until the unusual MP4 reached the lazy-loading area and the browser attempted to decode it. Health then showed three unsupported previews.
+3. We reloaded the conversation, selected Chat and jumped to the last messages. The MP4 still displayed **Preview unsupported** and retained its download control.
+4. The corrupt JPEG and missing references remained separate from the codec warning. Health also displayed the two extracted links.
+
+A count that changes when a previously unseen file enters the viewport is expected. Repeated attempts on the same rejected file should not inflate the count. The outcome can differ across browsers with different decoders.
+
+### 3.20 The original browser workaround left two gaps in the evidence
+
+**Earlier obstacle.** File selection and download automation timed out during the initial browser run. A temporary local fixture page let us test the production worker, database and viewer, but it bypassed the normal file input and confirmation controls. A database byte comparison also stopped short of checking the downloaded file on disk.
+
+**How we verified file selection.** In a separate test library we opened Import chat, waited for the file chooser, selected the existing synthetic Family.zip through the actual file input and inspected the preview before saving. The preview selected `Family/_chat.txt`, listed 14 messages, two participants, 11 candidate files, two missing references, one ambiguous reference and two links. The participants included a Malayalam name. We confirmed the WhatsApp destination and opened the saved conversation.
+
+**Why 11 files became ten saved originals.** The preview inventories the directory before full extraction. During saving, one deliberately damaged JPEG failed verification. The report correctly recorded ten saved files and one corrupt entry. The difference was expected and independent of the two missing transcript references.
+
+**How we verified the download.** We opened Documents and selected the download control for the synthetic `notes.txt`. We waited for the browser's completed download event and compared the resulting file on disk with the bytes of `Family/Documents/notes.txt` read from the fixture. The comparison returned true for all **68 bytes**. This confirmed the complete path from ZIP member through IndexedDB to a saved browser download. The note contained Malayalam and literal script markup, which the preview displayed as text.
+
+**What this closes.** The regular ZIP picker, preview, confirmation and one text download have now been exercised end to end in the desktop test browser. The earlier automation timeouts did not establish a defect in the file input or download code. Other browser engines, physical phones and every possible download type remain outside that check.
+
+### 3.21 Browser memory could not be inferred from the Node extraction benchmark
+
+**Measurement gap.** The original extraction script measured the Node process while reading archive members. It could not tell us how much memory the browser attributed to the preview page and dedicated worker. A second problem was that waiting for a memory sample could inflate the recorded import time.
+
+**Fix to the measurement procedure.** We added [a synthetic benchmark page](tests/zip-benchmark.html) and an opt-in mode in [the preview server](scripts/preview.mjs). The benchmark runs on a separate loopback port. Its response headers enable the browser's cross-origin isolation requirement for the memory API. The normal preview and production static export do not include these fixture routes. We checked the export for ZIPs and benchmark files and found none.
+
+The runner measures the read phase, pauses with the parsed transcript held by the worker, requests a browser memory sample when supported, and measures the save phase separately. The reported import duration adds the read and save times. It excludes fixture loading and the wait for memory sampling. The runner takes browser storage estimates immediately before and after the save. Each completed run creates a test conversation.
+
+**What changed between runs.** The earlier figures remain in section 3.13. The following observations came from the final repeat run.
+
+| Measurement | Family.zip | large.zip |
+| --- | ---: | ---: |
+| Messages | 14 | 10,000 |
+| Saved original files | 10 | 64 |
+| Saved attachment data | 96.4 KiB | 64.0 MiB |
+| Browser read and save time | 0.531 seconds | 5.335 seconds |
+| Estimated origin storage increase | 679.5 KiB | 64.25 MiB |
+| Browser memory at preview | Sampling disabled | 5.22 MiB |
+| Portion attributed to the dedicated worker | Sampling disabled | 3.89 MiB |
+
+**Why the numbers need context.**
+
+- The browser attributed 5,474,831 bytes to the benchmark page and workers at preview. The 4,078,552 bytes attributed to the import worker are included in that total. Adding the two would count the worker twice.
+- The sample was taken before attachment extraction. The browser can allocate additional memory during decompression, file storage and media decoding. A 5.22 MiB preview reading cannot establish a peak memory requirement for a 64 MiB archive.
+- The repeat Node extraction took 2.154 seconds. Sampled resident process memory rose from 73.4 to 159.3 MiB, and JavaScript heap usage rose from 12.7 to 20.9 MiB. The Node run does not include the browser database transaction.
+- The benchmark waits for the worker's saved response. Health records elapsed processing through transaction commit. For Family.zip the benchmark returned 0.531 seconds while Health displayed 0.45 seconds. Their timing boundaries differ.
+- Storage estimates cover the entire origin and can change as the browser accounts for earlier writes. A single timing difference between runs is insufficient to attribute a performance regression to a particular code change.
+
+**Reproduction.** With a production build and the generated large fixture present, start the isolated runner from the project root.
+
+```powershell
+node scripts/preview.mjs --zip-benchmark
+```
+
+Open the [local benchmark](http://127.0.0.1:3118/benchmark), leave memory sampling enabled and select large.zip. Let the sample finish before interpreting the result. Open the test library to inspect the saved conversation. The [ZIP notes](docs/zip-import.md) include the fixture-generation commands and measurement boundaries.
+
+### 3.22 Final verification record for this follow-up
+
+| Check | Recorded result |
+| --- | --- |
+| Production static build and TypeScript check | Passed |
+| Automated tests | 27 passed, zero failed, zero cancelled and zero skipped |
+| ZIP-specific tests | Eight passed, including the two new cases for missing markers and repeated full paths |
+| Normal ZIP selection and confirmation | Family.zip opened as a 14-message conversation |
+| Unsupported playback after a reload | The MP4 warning and original download control remained visible |
+| Browser download compared with its ZIP member | All 68 bytes matched |
+| Fixture isolation | No ZIP or benchmark files were found in the static export |
+| Original prototype | SHA-256 still matched the value recorded in section 1.1 |
+
+The outstanding measurement is **peak browser memory during extraction and saving**. Additional browser engines and physical mobile devices also remain unverified. These are limits on the evidence from this run. The follow-up used synthetic archives throughout.

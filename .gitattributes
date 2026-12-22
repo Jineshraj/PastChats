@@ -1,0 +1,5 @@
+* text=auto eol=lf
+# Preserve line endings and the original binary contents of synthetic fixtures.
+/tests/fixtures/*.txt -text
+*.zip binary
+*.png binary

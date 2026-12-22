@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>PastChats ZIP benchmark</title>
+<style>body { max-width: 48rem; margin: 3rem auto; padding: 1rem; font: 1rem/1.6 system-ui } button { padding: .5rem } pre { white-space: pre-wrap }</style>
+<h1>Local ZIP benchmark</h1>
+<p>Runs the exported import worker on a synthetic ZIP. Each completed run saves one conversation on this test origin.</p>
+<button>large.zip</button> <button>Family.zip</button> <button>Android.zip</button>
+<label><input type="checkbox" checked> Measure memory at preview</label>
+<pre aria-live="polite"></pre>
+<p id="progress"></p>
+<a href="/app/">View test library</a>
+<script>
+const log = document.querySelector("pre");
+const progress = document.querySelector("#progress");
+const buttons = document.querySelectorAll("button");
+const write = text => { log.textContent += text + "\n"; };
+async function sampleMemory() {
+  if (!performance.measureUserAgentSpecificMemory) return write("Browser memory API unavailable");
+  progress.textContent = "Sampling memory with the parsed transcript held by the worker…";
+  try {
+    const result = await performance.measureUserAgentSpecificMemory();
+    write("Preview memory (page and workers) " + result.bytes + " bytes");
+    const workerRows = result.breakdown.filter(row => row.attribution.some(a => a.scope === "DedicatedWorkerGlobalScope"));
+    if (workerRows.length) write("Worker-attributed portion " + workerRows.reduce((n,row) => n + row.bytes, 0) + " bytes");
+  } catch (error) { write("Memory unavailable: " + error.message); }
+}
+async function run(name) {
+  log.textContent = "";
+  progress.textContent = "Preparing synthetic fixture…";
+  const response = await fetch("/" + name);
+  if (!response.ok) throw Error("Fixture missing. See docs/zip-import.md.");
+  const file = new File([await response.blob()], name);
+  const worker = new Worker("/app/import-worker.js");
+  try {
+    const request = message => new Promise((resolve, reject) => {
+      worker.onerror = event => reject(Error(event.message));
+      worker.onmessage = ({data}) => {
+        if (data.type === "progress") progress.textContent = data.stage + " " + data.percent + "%";
+        else if (data.type === "preview" || data.type === "saved") resolve(data);
+        else reject(Error(data.reason || data.type));
+      };
+      worker.postMessage(message);
+    });
+    const begin = performance.now();
+    const data = await request({type:"read",file,order:"auto"});
+    const readTime = performance.now() - begin;
+    write(name + " · " + data.preview.count + " messages · " + data.report.fileBytes + " declared attachment bytes");
+    if (document.querySelector("input").checked) await sampleMemory();
+    const startUsage = (await navigator.storage.estimate()).usage;
+    const startSave = performance.now();
+    await request({type:"save",name,parentId:"whatsapp"});
+    write("Read and save excluding memory sampling: " + Math.round(readTime + performance.now() - startSave) + " ms");
+    const endUsage = (await navigator.storage.estimate()).usage;
+    write("Estimated origin storage change " + (endUsage - startUsage) + " bytes");
+  } finally { worker.terminate(); }
+}
+for (const button of buttons) button.onclick = async () => {
+  buttons.forEach(b => b.disabled = true);
+  try { await run(button.textContent); } catch (error) { write(error.message); }
+  finally { progress.textContent = ""; buttons.forEach(b => b.disabled = false); }
+};
+</script>
+</html>

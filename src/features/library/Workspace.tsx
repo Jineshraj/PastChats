@@ -1,0 +1,201 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Archive, ChevronRight, Folder, FolderInput, FolderPlus, LockKeyhole, MessageSquare, MessageSquarePlus, PanelLeftOpen, Pencil, Star, Trash2 } from "lucide-react";
+import { platforms, platformIds } from "@/core/platforms";
+import { pathTo, type Item, type Conversation } from "@/core/library";
+import { applyAction, library } from "@/db/library";
+import { Sidebar, type Theme } from "./Sidebar";
+import { EntryDialog, type Dialog } from "./EntryDialog";
+import { Upload } from "lucide-react";
+import { ImportDialog } from "../import/ImportDialog";
+import Timeline from "../viewer/Timeline";
+
+const initial = { theme: "system" as Theme, width: 264, collapsed: false };
+const clamp = (width: number) => Math.min(420, Math.max(224, width));
+
+export default function Workspace() {
+  const [items, setItems] = useState<Item[]>();
+  const [active, setActive] = useState("root");
+  const [dialog, setDialog] = useState<Dialog>();
+  const [importing, setImporting] = useState(false);
+  const openImport = () => { setMobile(false); setImporting(true); };
+  const [prefs, setPrefs] = useState(initial);
+  const [darkSystem, setDarkSystem] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [error, setError] = useState("");
+  const crumbs = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("pastchats-ui");
+      if (saved) setPrefs({ ...initial, ...JSON.parse(saved) });
+    } catch { /* Preferences are optional. */ }
+    const sync = () => {
+      setActive(location.hash.slice(1) || "root");
+      setMobile(false);
+    };
+    sync();
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    const syncTheme = () => setDarkSystem(scheme.matches);
+    syncTheme();
+    scheme.addEventListener("change", syncTheme);
+    window.addEventListener("hashchange", sync);
+    const sub = library.subscribe({
+      next: rows => setItems(rows.sort((a, b) => {
+        if (a.kind === "platform" && b.kind === "platform") return platformIds.indexOf(a.platform) - platformIds.indexOf(b.platform);
+        return Number(a.kind === "conversation") - Number(b.kind === "conversation") || a.name.localeCompare(b.name);
+      })),
+      error: () => setError("Cannot open your library. Allow browser storage and reload this page."),
+    });
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/app/sw.js").then(registration => {
+        const installing = registration.installing;
+        installing?.addEventListener("statechange", () => {
+          if (installing.state === "redundant" && !registration.active) {
+            setError("Offline setup failed. Reload while connected to try again.");
+          }
+        });
+      }).catch(() => setError("Offline mode is unavailable in this browser."));
+    }
+    return () => {
+      sub.unsubscribe();
+      scheme.removeEventListener("change", syncTheme);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
+
+  function update(changes: Partial<typeof prefs>) {
+    const next = { ...prefs, ...changes };
+    setPrefs(next);
+    try { localStorage.setItem("pastchats-ui", JSON.stringify(next)); } catch { /* Session only. */ }
+  }
+
+  const current = items?.find(i => i.id === active);
+  const path = useMemo(() => items ? pathTo(items, current) : [], [items, current]);
+  const ancestors = useMemo(() => path.map(i => i.id), [path]);
+  useEffect(() => {
+    const nav = crumbs.current;
+    if (!nav) return;
+    const reveal = () => { nav.scrollLeft = nav.scrollWidth; };
+    const observer = new ResizeObserver(reveal);
+    observer.observe(nav);
+    reveal();
+    return () => observer.disconnect();
+  }, [active, current?.name, !!items]);
+  const conversation = current?.kind === "conversation" ? current : undefined;
+  const parentId = conversation?.parentId || current?.id || "";
+  const conversationId = conversation?.id;
+  useEffect(() => {
+    if (conversationId) applyAction({ type: "open", id: conversationId }).catch(() => setError("Could not update recent conversations."));
+  }, [conversationId]);
+
+  function navigate(id: string) {
+    location.hash = id;
+    setMobile(false);
+  }
+
+  function actions(item: Item) {
+    if (item.kind === "platform") return null;
+    return <div className="row-actions flex shrink-0">
+      {item.kind === "conversation" && <button title={item.favorite ? "Remove from favorites" : "Add to favorites"}
+        onClick={() => applyAction({ type: "favorite", id: item.id }).catch(() => setError("Could not update favorites."))}>
+        <Star fill={item.favorite ? "currentColor" : "none"} className={item.favorite ? "accent" : ""}/>
+      </button>}
+      <button title="Rename" onClick={() => setDialog({ type: "rename", item })}><Pencil/></button>
+      <button title="Move" onClick={() => setDialog({ type: "move", item })}><FolderInput/></button>
+      <button title="Delete" onClick={() => setDialog({ type: "delete", item })}><Trash2/></button>
+    </div>;
+  }
+
+  if (!items) return <main className="p-8" role="status">{error || "Opening library…"}</main>;
+  const recent = items.filter((i): i is Conversation => i.kind === "conversation" && !!i.lastOpenedAt)
+    .sort((a,b) => b.lastOpenedAt - a.lastOpenedAt).slice(0, 8);
+  const children = items.filter(i => i.parentId === (current?.id || "root"));
+
+  function table(rows: Item[], heading: string) {
+    return <section className="listing">
+      <div className="label">{heading}<span className="ml-auto">{rows.length}</span></div>
+      <div className="file-table">
+        {rows.map(item => {
+          const isChat = item.kind === "conversation";
+          const Icon = isChat ? MessageSquare : Folder;
+          const count = isChat ? 0 : items!.filter(i => i.parentId === item.id).length;
+          return <div className="file-row flex items-center" key={item.id}>
+            <button className="grow min-w-0" onClick={() => navigate(item.id)} title={item.name}>
+              <Icon className="accent"/><bdi className="truncate">{item.name}</bdi>
+              <span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>
+              {item.kind === "platform" && <ChevronRight/>}
+            </button>
+            {actions(item)}
+          </div>;
+        })}
+        {!rows.length && <p>{current ? "This folder is empty." : "Conversations you open will appear here."}</p>}
+      </div>
+    </section>;
+  }
+
+  const theme = prefs.theme === "system" && darkSystem ? "dark" : prefs.theme;
+  return <div className={`workspace ${theme} ${mobile ? "mobile-open" : ""} ${prefs.collapsed ? "collapsed" : ""}`}
+    onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
+    {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
+    <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
+      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport}
+      close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
+      show={action => {
+        setMobile(false);
+        if (action.type === "create") setDialog({ ...action, parentId });
+      }}/>
+    <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabIndex={0}
+      aria-valuemin={224} aria-valuemax={420} aria-valuenow={prefs.width}
+      onKeyDown={e => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") update({ width: clamp(prefs.width + (e.key === "ArrowLeft" ? -8 : 8)) });
+      }}
+      onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+      onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setPrefs(p => ({ ...p, width: clamp(e.clientX) })); }}
+      onPointerUp={() => update({ width: prefs.width })} onDoubleClick={() => update({ width: 264 })}/>
+    <main className="grow min-w-0 flex flex-col">
+      <header className="bar">
+        <button title="Open sidebar" className="expand" onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
+        <nav className="crumbs" ref={crumbs} aria-label="Breadcrumb">
+          <button onClick={() => navigate("root")}>My Archives</button>
+          {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
+            <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi></button>
+          </span>)}
+        </nav>
+        {current && actions(current)}
+      </header>
+      {conversation?.summary ? <Timeline key={conversation.id} conversation={conversation} summary={conversation.summary}/> :
+      <div className="grow overflow-auto p-5 sm:p-8" key={active}>
+        <div className="max-w-4xl mx-auto">
+          {error && <p role="alert">{error}</p>}
+          <div className="intro flex flex-wrap items-end justify-between gap-4">
+            <div><h1 dir="auto">{current?.name ?? "Chat Archive Library"}</h1>
+              <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current ? "Folders and conversations" : "Organize your conversations by platform, folder and name."}</p>
+            </div>
+            {!conversation && <div className="flex flex-wrap gap-2">
+              {(!current || current.platform === "whatsapp") && <button className="btn primary" onClick={openImport}><Upload/>Import chat</button>}
+              <button className="btn" onClick={() => setDialog({ type: "create", kind: "conversation", parentId })}><MessageSquarePlus/>New conversation</button>
+              <button className="btn" onClick={() => setDialog({ type: "create", kind: "folder", parentId })}><FolderPlus/>New folder</button>
+            </div>}
+          </div>
+          {conversation ? <div className="empty-chat">
+            <MessageSquare/><h2>No messages yet</h2>
+            <p>This is an empty library entry. Importing a WhatsApp export creates a separate conversation.</p>
+          </div> : <>
+            {table(children, current ? "Contents" : "Platforms")}
+            {!current && table(recent, "Recent archives")}
+          </>}
+          <div className="notice flex items-start gap-2">
+            <LockKeyhole/><p>Stored in this browser only. Clearing site data or running low on space can erase your library. Keep a separate backup of your exports.</p>
+          </div>
+          {!current && <p className="preview flex items-center gap-2"><Archive/>Import WhatsApp TXT and ZIP exports from Android and iPhone. <a href="/guides/whatsapp/">Export guide</a></p>}
+        </div>
+      </div>}
+    </main>
+    {importing && <ImportDialog items={items} destination={parentId} close={() => setImporting(false)}
+      done={id => { setImporting(false); navigate(id); }}/>}
+    {dialog && <EntryDialog dialog={dialog} items={items} close={() => setDialog(undefined)}
+      done={id => { setDialog(undefined); if (id) navigate(id); }}/>}
+  </div>;
+}
