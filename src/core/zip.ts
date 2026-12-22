@@ -4,12 +4,14 @@ import { ArchiveError, assetFor, basename, checkHeader, cleanPath, type Asset } 
 import { parseWhatsApp, type DateChoice } from "./parsers/whatsapp.ts";
 
 const MiB = 1024 ** 2;
-const limits = { entries: 10000, directory: 8*MiB, transcript: 32*MiB, file: 128*MiB, total: 1024*MiB, ratio: 250 };
+export const transcriptLimit=32*MiB, messageLimit=250_000;
+const limits = { entries: 10000, directory: 8*MiB, transcript: transcriptLimit, file: 128*MiB, total: 1024*MiB, ratio: 250 };
 const unsafe = () => new ArchiveError("ZIP exceeds safety limits or has an invalid directory. Choose a smaller standard WhatsApp export.");
 
 // Bound metadata before zip.js allocates the central directory. Reject multipart and ZIP64.
 export async function preflight(file: Blob) {
-  if (file.size > limits.total || file.size < 22) throw unsafe();
+  if (file.size > limits.total) throw new ArchiveError("ZIP exceeds the 1 GiB limit. Choose a smaller archive.");
+  if (file.size < 22) throw unsafe();
   const tail = new DataView(await file.slice(-65557).arrayBuffer());
   for (let p = tail.byteLength - 22; p >= 0; p--) {
     if (tail.getUint32(p,true) !== 0x06054b50 || p + 22 + tail.getUint16(p+20,true) !== tail.byteLength) continue;
@@ -87,13 +89,13 @@ export async function openZip(file: Blob, order: DateChoice, signal: AbortSignal
       }
       let parsed;
       try {
-        parsed = await parseWhatsApp(blob, order, progress, 250_000);
+        parsed = await parseWhatsApp(blob, order, progress, messageLimit);
       } catch (err) {
         if (err instanceof TypeError) continue;
         throw err;
       }
       if (parsed.preview.start === null && order === "auto") continue;
-      if (parsed.preview.start === null && (await parseWhatsApp(blob,"auto",progress,250_000)).preview.start === null) continue;
+      if (parsed.preview.start === null && (await parseWhatsApp(blob,"auto",progress,messageLimit)).preview.start === null) continue;
       const files = entries.filter(e => e !== candidate);
       const assets = files.map((e,index) => assetFor(cleanPath(e.filename),index,e.uncompressedSize));
       const transcript = cleanPath(candidate.filename);

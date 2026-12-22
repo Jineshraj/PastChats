@@ -1,0 +1,4 @@
+# Cloudflare Pages static export. No bindings, functions or deployment hooks.
+name = "pastchats"
+pages_build_output_dir = "./out"
+compatibility_date = "2026-01-01"

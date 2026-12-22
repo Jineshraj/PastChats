@@ -43,9 +43,15 @@
   & .sender-4 { color:#4d7211 }
   & .sender-5 { color:#6d28d9 }
   & .sender-6 { color:#0369a1 }
-  &.dark .sender { filter:brightness(1.9) saturate(.7) }
+  &.dark .sender-0 { color:#92bfff }
+  &.dark .sender-1 { color:#71d9c7 }
+  &.dark .sender-2 { color:#ffbb82 }
+  &.dark .sender-3 { color:#ffacd0 }
+  &.dark .sender-4 { color:#b7db76 }
+  &.dark .sender-5 { color:#cca9ff }
+  &.dark .sender-6 { color:#86d2ff }
   & .message-row article.mine { align-self:flex-end; background:#244b8a; color:#f8fafc; border-radius:12px 3px 12px 12px }
-  & .mine .sender, & .mine time { color:#e0ecff; filter:none }
+  & article.mine .sender, & .mine time { color:#e0ecff }
   & .message-row article.system, & .message-row article.unknown { align-self:center; border-radius:7px; box-shadow:none; background:var(--chrome); color:var(--secondary) }
   & .system .message-text, & .unknown .message-text { font-size:12px }
   & .message-row article.unknown { border-color:#b58946 }

@@ -35,7 +35,7 @@ Use standard single-part stored or Deflate archives. ZIP64 directories, encrypte
 
 Images, WebP stickers, audio and video use allowlisted types and signature checks. Near-viewport previews load local Blobs. Image thumbnails are generated on demand up to 480 pixels on the long side where supported. Full-screen viewing uses the original. Thumbnail animation, codecs and video poster frames vary by browser. Scrolling media out of view can stop playback. Components revoke their Blob URLs on cleanup and downloads release theirs after a short delay. No transcoding is included.
 
-TXT, CSV and Markdown previews render the first 32 KiB as plain text. HTML, SVG, PDF, Office files and unknown formats are download-only. Downloads use a binary media type and add a protective suffix to common executable and active web filenames. Links are extracted as HTTP(S) text with copy controls. No URL is fetched or embedded. An omitted attachment cannot be recovered from its placeholder.
+TXT, CSV and Markdown previews render the first 32 KiB as plain text. HTML, SVG, PDF, Office files and unknown formats are download-only. Downloads use a binary media type, replace path separators, control characters and directional overrides, and append `.download` outside a short list of media, TXT and PDF extensions. Original bytes remain unchanged. A filename or extension cannot establish safety. Open only files you trust. Links are extracted as HTTP(S) text with copy controls. No URL is fetched or embedded. An omitted attachment cannot be recovered from its placeholder.
 
 ## Verification and observations
 

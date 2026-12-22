@@ -15,7 +15,7 @@ export const guides = {
       "Open the conversation in WhatsApp. On Android, open the three-dot menu, choose More, then Export chat. On iPhone, tap the contact or group name and choose Export Chat.",
       "Choose whether to include media. For a smaller transcript, choose Without media. Including media can limit how far back the export goes.",
       "Choose a local folder in the share sheet if available. Keep the original text file or ZIP intact.",
-      "Check the first and last dates in the transcript. A text export is for reading and cannot restore the conversation inside WhatsApp.",
+      "Check the first and last dates. Some messages, including view-once content, may be absent. A text export cannot restore the conversation inside WhatsApp.",
     ],
     source: "https://faq.whatsapp.com/1180414079177245/",
   },

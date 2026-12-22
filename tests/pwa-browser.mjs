@@ -1,0 +1,123 @@
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import assert from "node:assert/strict";
+import { chromium } from "../.cache/browser-check/node_modules/playwright-core/index.mjs";
+
+const origin="http://127.0.0.1:3146";
+const preview=spawn(process.execPath,["scripts/preview.mjs"],{
+  env:{...process.env,PORT:"3145"},windowsHide:true,stdio:["ignore","pipe","inherit"]
+});
+const ready=Promise.race([once(preview.stdout,"data"),once(preview,"exit").then(()=>false)]);
+let revision="old", browser;
+const source=await readFile("out/app/sw.js","utf8");
+// Only this isolated test server alters the version. Simulate one broken
+// release before offering the unmodified production worker.
+const server=createServer(async(req,res)=>{
+  try {
+    const upstream=await fetch("http://127.0.0.1:3145"+req.url,{redirect:"manual"});
+    let body=Buffer.from(await upstream.arrayBuffer());
+    if(req.url==="/app/sw.js" && revision!=="current") {
+      let sw=source.replace(/pastchats-shell-[0-9a-f]+/,"pastchats-shell-"+revision);
+      if(revision==="broken") sw=sw.replace("/app/search-worker.js","/app/absent.js");
+      body=Buffer.from(sw);
+    }
+    const headers=Object.fromEntries(upstream.headers);
+    delete headers["transfer-encoding"];
+    headers["content-length"]=body.length;
+    res.writeHead(upstream.status,headers).end(body);
+  } catch {res.writeHead(503).end();}
+});
+try {
+  assert.ok(await ready);
+  server.listen(3146,"127.0.0.1");
+  await once(server,"listening");
+  const context=await chromium.launchPersistentContext("",{channel:process.argv.includes("--edge")?"msedge":"chrome",headless:true});
+  browser=context;
+  console.log(context.browser()?.version());
+  const page=await context.newPage();
+  page.setDefaultTimeout(20000);
+  await page.goto(origin+"/");
+  // Native version 10 corresponds to Dexie 1. Seed the real browser
+  // database before allowing the workspace to run its migrations.
+  await page.evaluate(()=>new Promise((resolve,reject)=>{
+    const open=indexedDB.open("PastChatsDB",10);
+    open.onupgradeneeded=()=>{
+      for (const name of ["folders","conversations"]) {
+        const table=open.result.createObjectStore(name,{keyPath:"id"});
+        for(const field of ["parentId","platform",...(name==="conversations"?["lastOpenedAt"]:[])])
+          table.createIndex(field,field);
+        const meta={platform:"whatsapp",createdAt:100,updatedAt:100};
+        if(name==="folders") {
+          for (const platform of ["whatsapp","telegram","messenger"]) table.add({...meta,platform,id:platform,name:platform,parentId:"root",kind:"platform"});
+          table.add({...meta,id:"legacy",parentId:"whatsapp",kind:"folder",name:"Legacy folder"});
+        } else table.add({...meta,id:"chat",name:"Saved entry",kind:"conversation",parentId:"legacy",favorite:true,lastOpenedAt:0});
+      }
+    };
+    open.onsuccess=()=>{open.result.close();resolve();};
+    open.onerror=()=>reject(open.error);
+  }));
+  await page.goto(origin+"/app/#legacy");
+  await page.locator('main [title="Saved entry"]').waitFor();
+  await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  assert.equal(await page.evaluate(()=>new Promise(resolve=>{
+    const r=indexedDB.open("PastChatsDB");
+    r.onsuccess=()=>{resolve(r.result.version);r.result.close();};
+  })),40);
+  console.log("v1 to v4 migration retained nested conversation");
+  await page.locator(".rail-actions button").first().click();
+  await page.locator('input[type=file]').setInputFiles("tests/fixtures/android.txt");
+  await page.locator(".import-dialog .primary").click();
+  await page.locator(".chat-scroll article").first().waitFor();
+  const chat=page.url();
+  revision="broken";
+  const update=()=>page.evaluate(async()=>{
+    const reg=await navigator.serviceWorker.ready;
+    const result=new Promise(resolve=>{
+      reg.addEventListener("updatefound",()=>{
+        const sw=reg.installing;
+        sw.addEventListener("statechange",()=>{
+          if(["installed","redundant"].includes(sw.state)) resolve(sw.state);
+        });
+      },{once:true});
+    });
+    await reg.update();
+    return Promise.race([result,new Promise(r=>setTimeout(()=>r("timeout"),15000))]);
+  });
+  assert.equal(await update(),"redundant");
+  assert.ok((await page.evaluate(()=>caches.keys())).includes("pastchats-shell-old"));
+  revision="current";
+  assert.equal(await update(),"installed");
+  assert.ok(await page.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));
+  await page.close();
+  const fresh=await context.newPage();
+  await fresh.goto(chat);
+  await fresh.waitForFunction(async()=>{
+    const names=await caches.keys();
+    return names.length===1 && /^pastchats-shell-[a-f0-9]+$/.test(names[0]);
+  });
+  await context.setOffline(true);
+  await fresh.reload();
+  await fresh.locator(".chat-scroll article").first().waitFor();
+  assert.match(await fresh.locator(".chat-scroll").innerText(),/നമസ്കാരം/);
+  console.log("Failed update retained active cache, valid update waited for tab close, refreshed offline with data");
+  if(process.argv.includes("--install")){
+    await context.setOffline(false);
+    const client=await context.newCDPSession(fresh);
+    const params={manifestId:origin+"/app/"};
+    await client.send("PWA.install",params);
+    try {
+      const launched=await client.send("PWA.launch",params);
+      assert.ok(launched.targetId);
+      console.log("Isolated PWA installed and launched");
+    } finally {
+      await client.send("PWA.uninstall",params);
+      console.log("Removed temporary PWA");
+    }
+  }
+} finally {
+  await browser?.close();
+  server.close();
+  preview.kill();
+}

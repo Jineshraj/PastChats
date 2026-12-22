@@ -1,7 +1,7 @@
 import { parseWhatsApp } from "@/core/parsers/whatsapp";
 import { previewMerge, recordMeasurements, saveImport } from "@/db/library";
 import type { MergePlan } from "@/core/merge";
-import { openZip } from "@/core/zip";
+import { openZip, transcriptLimit, messageLimit } from "@/core/zip";
 import { ArchiveError, matchAssets, report, storageCheck, type Inventory } from "@/core/archive";
 import type { ImportRequest, ImportResponse } from "@/core/import";
 
@@ -37,10 +37,15 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       if (/\.zip$/i.test(data.file.name)) {
         progress(0, "Checking ZIP");
         zip = await openZip(data.file, data.order, controller.signal, progress);
+      } else {
+        if (!/\.txt$/i.test(file.name)) throw new ArchiveError("Only WhatsApp TXT and ZIP exports are supported.");
+        if (file.size>transcriptLimit) throw new ArchiveError("TXT exceeds 32 MiB. Choose a smaller transcript.");
       }
-      parsed = zip ?? await parseWhatsApp(data.file, data.order, progress);
+      parsed = zip ?? await parseWhatsApp(data.file, data.order, progress,messageLimit);
       const assets = matchAssets(parsed.messages,zip?.assets ?? [],zip?.transcript);
       const fileBytes = zip?.assets.reduce((sum, a) => sum + a.size,0) ?? 0;
+      if (fileBytes>=900*1024**2 || (zip?.assets.length ?? 0)>=9000)
+        parsed.preview.warnings.push("This chat may exceed the 1 GiB or 10,000-entry backup limit. Keep the original export.");
       const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*4 +
         512 * parsed.messages.length + assets.length*2048 + 1024*1024);
       inventory = { transcript:zip?.transcript, assets, fileBytes, estimated, available:storageCheck(estimated,await estimate()) };
@@ -65,6 +70,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
   } catch (err) {
     if (controller.signal.aborted) return send({ type:"cancelled" });
     const reason = err instanceof ArchiveError ? err.message :
+      data.type==="read" && err instanceof RangeError ? "Transcript exceeds the 250,000 message limit. Choose a smaller export." :
       err instanceof Error && err.name === "QuotaExceededError"
         ? "Not enough browser storage. Free some space and try again."
         : data.type === "read" ? "Could not read this file. Choose a UTF-8 transcript or a WhatsApp ZIP."

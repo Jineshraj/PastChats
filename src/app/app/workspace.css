@@ -63,7 +63,8 @@
   & dialog input, & dialog select { display:block; width:100%; padding:8px; margin-top:6px; border:1px solid var(--edge); border-radius:5px; background:var(--canvas); font-size:14px }
   & dialog label { min-width:0 }
   & .danger { background:#aa2639; color:white }
-  & [role=alert] { color:#d04755 }
+  & [role=alert] { color:#ae2536 }
+  &.dark [role=alert] { color:#ff9ea8 }
 }
 @media(min-width:768px) {
   .workspace:not(.collapsed) .expand, .workspace.collapsed :is(.rail,.resizer), .workspace .shade { display:none }

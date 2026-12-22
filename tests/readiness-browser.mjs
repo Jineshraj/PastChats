@@ -1,0 +1,146 @@
+// Local, optional production checks. Dependencies are installed only in .cache.
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { resolve } from "node:path";
+import assert from "node:assert/strict";
+
+const tool=createRequire(resolve(".cache/readiness/runner.cjs"));
+const puppeteer=tool("puppeteer-core");
+const axe=tool("axe-core").source;
+const exec={
+  chrome:"C:/Program Files/Google/Chrome/Application/chrome.exe",
+  edge:"C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  firefox:"C:/Program Files/Mozilla Firefox/firefox.exe"
+};
+const [engine="chrome",mode="smoke",fixture]=process.argv.slice(2);
+const port=mode==="stress"?3144:3143;
+const origin="http://127.0.0.1:"+port;
+const server=spawn(process.execPath,["scripts/preview.mjs"],{env:{...process.env,PORT:String(port)},windowsHide:true,stdio:["ignore","pipe","inherit"]});
+let browser,page;
+const issues=[];
+async function audit(label) {
+  // Browser automation runs the local checker in the test realm only.
+  const result=await page.evaluate(async src=>{
+    (0,eval)(src);
+    const {violations}=await window.axe.run(document,{runOnly:{type:"tag",values:["wcag2a","wcag2aa","wcag21a","wcag21aa"]}});
+    return violations.map(v=>[v.id,v.nodes.length,v.nodes[0].target,v.nodes[0].failureSummary.slice(0,140)]);
+  },axe);
+  console.log("axe",label,JSON.stringify(result));
+  if(result.length) issues.push(label+" accessibility");
+}
+async function click(s) {
+  await page.waitForSelector(s,{visible:true});
+  await page.click(s);
+}
+async function test() {
+  assert.ok(await Promise.race([once(server.stdout,"data"),once(server,"exit").then(()=>false)]));
+  browser=await puppeteer.launch({browser:engine==="firefox"?"firefox":"chrome",executablePath:exec[engine],headless:true,
+    defaultViewport:{width:1280,height:780},protocolTimeout:180000});
+  console.log(await browser.version());
+  page=await browser.newPage();
+  page.setDefaultTimeout(20000);
+  page.on("pageerror",e=>issues.push(String(e).slice(0,130)));
+  page.on("request",req=>{
+    const url=new URL(req.url());
+    if (["blob:","data:"].includes(url.protocol)) return;
+    if(url.origin!==origin || req.method()!=="GET" || url.search || (engine!=="firefox" && req.postData())) issues.push("Unexpected request "+url.pathname);
+  });
+  if(mode==="audit") {
+    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/"]) {
+      await page.goto(origin+path);
+      await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+      await page.waitForFunction(()=>performance.getEntriesByName("first-contentful-paint").length>0,{timeout:2500}).catch(()=>{});
+      await audit(path);
+      console.log(path,await page.evaluate(()=>({
+        bytes:performance.getEntriesByType("resource").reduce((n,r)=>n+r.encodedBodySize,0)+performance.getEntriesByType("navigation")[0].encodedBodySize,
+        fcp:performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
+        dom:performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd,
+      })));
+      for (const width of [320,360,768,1280]) {
+        await page.setViewport({width,height:740});
+        if(path==="/" && width===320 && process.argv.includes("--screenshots"))
+          await page.screenshot({path:".cache/readiness/home.png",fullPage:true});
+        if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) issues.push("overflow "+path+width);
+      }
+    }
+  }
+  await page.goto(origin+"/app/");
+  await page.waitForSelector(".file-row");
+  await page.waitForFunction(()=>navigator.serviceWorker?.controller);
+  if(mode==="stress") {
+    process.stdin.once("data",()=>browser.close());
+    process.stdin.unref();
+    console.log("BEGIN",Date.now());
+    await click(".rail-actions button");
+    await (await page.$("input[type=file]")).uploadFile(resolve(fixture));
+    await page.waitForSelector(".import-results,.import-dialog [role=alert]",{timeout:120000});
+    assert.ok(await page.$(".import-results"));
+    const start=Date.now();
+    await click(".import-dialog button.primary");
+    await page.waitForSelector(".chat-scroll article,.import-dialog [role=alert]",{timeout:240000});
+    assert.ok(await page.$(".chat-scroll article"));
+    await click(".health-button");
+    const health=await page.$eval(".health dl",e=>e.innerText.replace(/\s+/g," "));
+    console.log("END",Date.now(),Date.now()-start,health);
+    return;
+  }
+  if(engine!=="firefox"){
+    const cdp=await page.createCDPSession();
+    const errors=await cdp.send("Page.getInstallabilityErrors");
+    console.log("Installability",JSON.stringify(errors));
+    if(errors.installabilityErrors.length) issues.push("installability");
+  }
+  if(mode==="audit") await audit("workspace");
+  async function load(name) {
+    await click(".rail-actions button");
+    await (await page.$('input[type="file"]')).uploadFile(resolve("tests/fixtures/"+name));
+    await page.waitForSelector(".import-results");
+    if(mode==="audit" && name==="android.txt") await audit("preview");
+    await click(".import-dialog button.primary");
+    await page.waitForSelector(".import-dialog",{hidden:true});
+    await page.waitForSelector(".chat-scroll article");
+  }
+  await load("android.txt");
+  await click('header [title="Search messages"]');
+  await page.waitForSelector(".find-query input");
+  await page.type(".find-query input","നമസ്കാരം");
+  await page.waitForSelector(".find-result button");
+  if(mode==="audit") await audit("search");
+  await click(".find-result button");
+  await click('.is-target [title="Bookmark message"]');
+  await page.waitForSelector('.is-target [title="Remove bookmark"]');
+  await click('[title="Close results"]');
+  if(mode==="audit") await audit("viewer");
+  await load("Family.zip");
+  await page.waitForFunction(()=>document.querySelector(".image-open img")?.naturalWidth>0);
+  await click(".rail > .tree-row");
+  await page.waitForSelector(".backup-dialog");
+  if(mode==="audit") await audit("storage");
+  await click('.backup-dialog [title="Close"]');
+  await page.setViewport({width:360,height:740});
+  await page.waitForSelector(".expand",{visible:true});
+  if(process.argv.includes("--screenshots")) await page.screenshot({path:".cache/readiness/chat.png"});
+  await click(".expand");
+  await page.waitForFunction(()=>document.activeElement?.title==="Close sidebar" && document.querySelector("main").inert);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(()=>document.activeElement?.title==="Open sidebar" && !document.querySelector("main").inert);
+  const exited=once(server,"exit");
+  server.kill();
+  await exited;
+  await page.reload({waitUntil:"domcontentloaded"});
+  await page.waitForSelector(".chat-scroll article");
+  await click('header [title="Bookmarks"]');
+  await click(".find-result button");
+  await page.waitForSelector('.is-target [title="Remove bookmark"]');
+  console.log("Offline reload with server stopped, Unicode search, TXT, ZIP image, bookmark and narrow layout passed");
+  assert.deepEqual(issues,[]);
+}
+try { await test(); }
+catch(error) {
+  console.error(engine,issues,await page?.evaluate(()=>document.querySelector("[role=alert]")?.textContent).catch(()=>""),error.message.slice(0,400));
+  process.exitCode=1;
+} finally {
+  await browser?.close();
+  if(!server.killed) server.kill();
+}

@@ -34,11 +34,13 @@ See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs
 
 ## Publishing
 
-Set `SITE_URL` to the final HTTPS origin before building, for example `$env:SITE_URL = "https://example.org"` in PowerShell. Local builds use `http://localhost:3000` for metadata. Publish **only the contents of `out/`** at the domain root. The static host should serve directory indexes, redirect slashless paths to their slash forms and serve `/app/sw.js` as JavaScript with revalidation. Use HTTPS, and configure the workspace response headers described in [the architecture notes](docs/architecture.md). No domain or deployment has been configured.
+For Cloudflare Pages, set `SITE_URL` to the final HTTPS origin and use `npm run build:pages`. The build prepares `out/` with the workers, offline shell and matching security headers. Local `npm run build` defaults to `http://localhost:3000` for metadata. See [Pages setup and release checks](docs/cloudflare-pages.md). No public deployment has been made.
 
 ## Release boundary
 
-Milestone 5 adds portable backups and incremental WhatsApp imports. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
+Milestone 6 covers production readiness. See the [release report](docs/release-readiness.md) for browser results, memory measurements, known issues and outstanding release checks. WhatsApp TXT and ZIP imports are supported. Telegram, Messenger, JSON and HTML imports are unavailable. The guides explain how to keep those exports independently.
+
+**Browser storage is disposable.** Clearing site data, eviction or changing browser profiles can remove access. Keep original files separately. Portable backups are unencrypted and can contain all messages and media. Large imports can exceed the backup format's limits.
 
 The original HTML design reference contains embedded images and stays local. It is excluded from Git and the static output. The export test verifies its SHA-256 when present. A fresh checkout works without it.
 

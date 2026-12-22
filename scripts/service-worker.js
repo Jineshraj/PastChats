@@ -2,7 +2,10 @@ const cacheName = "pastchats-shell-__VERSION__";
 const assets = __FILES__;
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(assets)));
+  // Bypass stale HTTP cache entries for non-fingerprinted workspace workers.
+  // Leave the previous shell active until every new asset is available.
+  event.waitUntil(caches.open(cacheName).then(cache =>
+    cache.addAll(assets.map(path=>new Request(new URL(path,location.origin),{cache:"reload"})))));
 });
 
 self.addEventListener("activate", event => {

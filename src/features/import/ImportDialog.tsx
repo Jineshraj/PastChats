@@ -135,6 +135,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
               read(selected, "auto");
             }}/>
         </label>
+        {!file && <p>WhatsApp only. UTF-8 TXT up to 32 MiB or ZIP up to 1 GiB. Large archives can exhaust device memory. Telegram, Messenger, JSON and HTML imports are unsupported.</p>}
         {file && <>
           {chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
             setTarget(e.target.value); read(file,order,e.target.value);
@@ -142,7 +143,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
             <option value="">New conversation</option>
             {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
           </select></label>}
-          {!target && <label>Conversation name<input value={title} dir="auto" maxLength={200} required disabled={saving} onChange={e => setTitle(e.target.value)}/></label>}
+          {!target && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => setTitle(e.target.value)}/></label>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {!target && <label>Destination folder<select value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}

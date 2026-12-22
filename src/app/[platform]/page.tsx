@@ -7,7 +7,9 @@ export { generateStaticParams } from "@/site/guides";
 
 export async function generateMetadata({ params }: Route) {
   const { platform } = await params;
-  return pageMeta(`/${platform}/`, `${platforms[platform]} chat archive`, guides[platform].description);
+  return pageMeta(`/${platform}/`, `${platforms[platform]} chat archive`, platform==="whatsapp"
+    ? "Import and search Android and iPhone TXT or ZIP exports locally, browse attachments and create a private backup."
+    : `Organize folders for ${platforms[platform]} and learn how to save your original exports. PastChats does not import these files yet.`);
 }
 
 export default async function PlatformPage({ params }: Route) {
@@ -15,7 +17,7 @@ export default async function PlatformPage({ params }: Route) {
   const name = platforms[platform];
   const guide = guides[platform];
   return <Publication><article className="article">
-    <div className="flex items-center gap-3"><Mark id={platform}/>{guide.format}</div>
+    <div className="flex items-center gap-3"><Mark id={platform}/>{platform==="whatsapp"?guide.format:"Folders only · File imports unavailable"}</div>
     <h1>Your {name} archive</h1>
     <p>{guide.description} {guide.tip}</p>
     <a className="btn primary" href={`/guides/${platform}/`}>How to export {name} chats <ArrowRight size={16}/></a>

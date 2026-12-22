@@ -30,6 +30,7 @@ export default function Workspace() {
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const expandButton=useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const crumbs = useRef<HTMLElement>(null);
   const [marks,setMarks] = useState<Marks>(new Map());
@@ -38,6 +39,18 @@ export default function Workspace() {
   const [target,setTarget] = useState<Target>();
   const libraryKey = items?.map(i=>i.kind==="conversation"?i.id+":"+i.imports?.length:"").sort().join(",") ?? "";
   const worker = useSearchWorker(libraryKey);
+  useEffect(()=>{
+    if (!mobile) return;
+    const desktop=matchMedia("(min-width: 768px)");
+    const resize=()=>{if(desktop.matches) setMobile(false);};
+    const workspace=expandButton.current?.closest(".workspace");
+    workspace?.querySelector<HTMLButtonElement>(".rail button[title='Close sidebar']")?.focus();
+    desktop.addEventListener("change",resize);
+    return ()=>{
+      desktop.removeEventListener("change",resize);
+      if (!desktop.matches && !document.querySelector("dialog[open]")) expandButton.current?.focus();
+    };
+  },[mobile]);
 
   function closeFinder() {
     setTarget(undefined);
@@ -73,7 +86,11 @@ export default function Workspace() {
   useEffect(() => {
     try {
       const saved = localStorage.getItem("pastchats-ui");
-      if (saved) setPrefs({ ...initial, ...JSON.parse(saved) });
+      if (saved) {
+        const value=JSON.parse(saved);
+        setPrefs({theme:["light","dark","system"].includes(value.theme)?value.theme:"system",
+          width:Number.isFinite(value.width)?clamp(value.width):initial.width,collapsed:value.collapsed===true});
+      }
     } catch { /* Preferences are optional. */ }
     const sync = () => {
       setActive(location.hash.slice(1) || "root");
@@ -88,12 +105,13 @@ export default function Workspace() {
     const sub = library.subscribe({
       next: rows => setItems(rows.sort((a, b) => {
         if (a.kind === "platform" && b.kind === "platform") return platformIds.indexOf(a.platform) - platformIds.indexOf(b.platform);
+        if (a.kind==="platform" || b.kind==="platform") return a.kind==="platform"?-1:1;
         return Number(a.kind === "conversation") - Number(b.kind === "conversation") || a.name.localeCompare(b.name);
       })),
       error: () => setError("Cannot open your library. Allow browser storage and reload this page."),
     });
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/app/sw.js").then(registration => {
+      navigator.serviceWorker.register("/app/sw.js",{updateViaCache:"none"}).then(registration => {
         const installing = registration.installing;
         installing?.addEventListener("statechange", () => {
           if (installing.state === "redundant" && !registration.active) {
@@ -203,9 +221,9 @@ export default function Workspace() {
       onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
       onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) setPrefs(p => ({ ...p, width: clamp(e.clientX) })); }}
       onPointerUp={() => update({ width: prefs.width })} onDoubleClick={() => update({ width: 264 })}/>
-    <main className="grow min-w-0 flex flex-col">
+    <main className="grow min-w-0 flex flex-col" inert={mobile}>
       <header className="bar">
-        <button title="Open sidebar" className="expand" onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
+        <button ref={expandButton} title="Open sidebar" className="expand" aria-expanded={mobile} onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
         <nav className="crumbs" ref={crumbs} aria-label="Breadcrumb">
           <button onClick={() => navigate("root")}>My Archives</button>
           {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
@@ -218,6 +236,7 @@ export default function Workspace() {
         <button title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
         {current && actions(current)}
       </header>
+      {error && <p role="alert" className="px-4 py-2">{error}</p>}
       {finder && <Finder key={finder.session+libraryKey} items={items} marks={marks} mode={finder.mode}
         initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
           location.hash = hit.id;
@@ -228,10 +247,11 @@ export default function Workspace() {
         marks={marks.get(conversation.id)} target={target} jump={()=>find("jump",conversation.id)}/> :
       <div className="grow overflow-auto p-5 sm:p-8" key={active}>
         <div className="max-w-4xl mx-auto">
-          {error && <p role="alert">{error}</p>}
           <div className="intro flex flex-wrap items-end justify-between gap-4">
             <div><h1 dir="auto">{current?.name ?? "Chat Archive Library"}</h1>
-              <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current ? "Folders and conversations" : "Organize your conversations by platform, folder and name."}</p>
+              <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current && current.platform!=="whatsapp"
+                ? platforms[current.platform]+" supports folders only. JSON and HTML imports are unavailable."
+                : current ? "Folders and conversations" : "Start with a WhatsApp TXT or ZIP export, or restore a PastChats backup."}</p>
             </div>
             {!conversation && <div className="flex flex-wrap gap-2">
               {(!current || current.platform === "whatsapp") && <button className="btn primary" onClick={openImport}><Upload/>Import chat</button>}
@@ -247,7 +267,7 @@ export default function Workspace() {
             {!current && table(recent, "Recent archives")}
           </>}
           <div className="notice flex items-start gap-2">
-            <LockKeyhole/><p>Stored in this browser only. Clearing site data or running low on space can erase your library. Keep a separate backup of your exports.</p>
+            <LockKeyhole/><p>Stored in this browser only. Clearing site data or running low on space can erase your library. Keep independent copies. Backups are unencrypted.</p>
           </div>
           <button className="btn mt-3" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
           {!current && <p className="preview flex items-center gap-2"><Archive/>Import WhatsApp TXT and ZIP exports from Android and iPhone. <a href="/guides/whatsapp/">Export guide</a></p>}

@@ -27,7 +27,7 @@ export type Action =
   | { type: "create"; kind: "conversation" | "folder"; parentId: string; name: string }
   | { type: "rename"; id: string; name: string }
   | { type: "move"; id: string; parentId: string }
-  | { type: "delete"; id: string; count: number }
+  | { type: "delete"; id: string; count: number; reviewed?: string }
   | { type: "favorite" | "open"; id: string };
 
 export function initialFolders(): Folder[] {
@@ -67,6 +67,15 @@ export function destinations(items: Item[], item?: Item) {
     (!item || (item.platform === i.platform && i.id !== item.parentId && !excluded.has(i.id))));
 }
 
+// Serializable snapshot for the confirmation dialog. Opening a chat or
+// changing theme shouldn't invalidate the user's review.
+export function deletionSnapshot(items:Item[], id:string) {
+  const ids=subtree(items,id);
+  return JSON.stringify(items.filter(i=>ids.has(i.id)).map(i=>[
+    i.id,i.parentId,i.name,i.updatedAt,i.kind==="conversation" ? i.imports?.length : null,
+  ]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
+}
+
 type Change = { save: Item } | { remove: string[] };
 
 export function planChange(items: Item[], action: Action): Change {
@@ -77,7 +86,8 @@ export function planChange(items: Item[], action: Action): Change {
   }
   if (action.type === "delete") {
     const ids = subtree(items, action.id);
-    if (action.count !== ids.size) throw new Error("Contents changed. Reopen this dialog to review them.");
+    if (action.count !== ids.size || (action.reviewed!==undefined && action.reviewed!==deletionSnapshot(items,action.id)))
+      throw new Error("Contents changed. Reopen this dialog to review them.");
     return { remove: [...ids] };
   }
   if (action.type === "favorite" || action.type === "open") {

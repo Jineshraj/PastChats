@@ -24,6 +24,8 @@ dist/
 build/
 .turbo/
 .vercel/
+.wrangler/
+.dev.vars*
 .cache/
 coverage/
 test-results/

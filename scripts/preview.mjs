@@ -2,8 +2,10 @@ import { createServer } from "node:http";
 import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import { resolve, sep, extname } from "node:path";
+import { rules, policyFor } from "./headers.mjs";
 
 const root = resolve("out");
+const headers=rules(policyFor(await readFile("out/app/index.html","utf8")));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
   ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json", ".xml": "application/xml", ".txt": "text/plain" };
@@ -34,18 +36,11 @@ createServer(async (req, res) => {
       if (!pathname.endsWith("/")) return res.writeHead(308, { Location: pathname + "/" }).end();
       path = resolve(path, "index.html");
     }
-    if (pathname === "/app/" || pathname === "/app/index.html") {
-      res.setHeader("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src 'none'; worker-src 'self'; img-src 'self' blob:; media-src blob:; frame-src 'none'");
-    }
-    if (pathname.endsWith("/sw.js")) {
-      res.setHeader("Content-Security-Policy", "default-src 'self'; connect-src 'self'");
-      res.setHeader("Cache-Control", "no-cache");
-    }
-    if (["/app/import-worker.js","/app/search-worker.js","/app/backup-worker.js"].includes(pathname)) {
-      res.setHeader("Content-Security-Policy", "default-src 'none'; connect-src 'none'");
-    }
+    if (path===resolve(root,"_headers")) throw Error();
     const file = await readFile(path);
-    res.writeHead(200, { "Content-Type": types[extname(path)] || "application/octet-stream" }).end(file);
+    const scoped=pathname.startsWith("/_next/static/")?headers["/_next/static/*"]:headers[pathname];
+    res.writeHead(200, { "Content-Type": types[extname(path)] || "application/octet-stream",
+      ...headers["/*"],...scoped }).end(file);
   } catch {
     res.writeHead(404).end("Not found");
   }

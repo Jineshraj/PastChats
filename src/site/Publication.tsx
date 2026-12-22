@@ -17,7 +17,7 @@ export function Publication({ children }: { children: React.ReactNode }) {
     <footer id="privacy" className="flex items-start gap-3">
       <LockKeyhole size={18} className="shrink-0 mt-0.5"/>
       <div><strong>Private on this device</strong>
-        <p>PastChats stores your library in this browser. Clearing site data or running low on storage can erase it. Keep a separate copy of your exports.</p>
+        <p>Clearing browser data or running low on storage can erase your library. Keep independent copies of your exports. PastChats backups are unencrypted, so store them privately.</p>
       </div>
     </footer>
   </div>;
@@ -35,7 +35,7 @@ export function Platforms({ index = false }: { index?: boolean }) {
   return <div className="platform-list grid md:grid-cols-3">
     {platformIds.map(id => <a className="platform-link" key={id} href={index ? `/guides/${id}/` : `/${id}/`}>
       <Mark id={id}/>
-      <div className="grow"><h3>{platforms[id]}</h3><p>{guides[id].format}</p></div>
+      <div className="grow"><strong>{platforms[id]}</strong><p>{index || id==="whatsapp"?guides[id].format:"Folders only"}</p></div>
       <ArrowRight size={18}/>
     </a>)}
   </div>;

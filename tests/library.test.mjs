@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { initialFolders, pathTo, planChange } from "../src/core/library.ts";
+import { deletionSnapshot, initialFolders, pathTo, planChange } from "../src/core/library.ts";
 
 function fixture() {
   const rows = initialFolders();
@@ -60,4 +60,12 @@ test("favorite and recency updates preserve conversation identity", () => {
   const id = chat.id;
   assert.ok(planChange(rows, { type:"open", id }).save.lastOpenedAt);
   assert.deepEqual(planChange(rows, { type:"favorite", id }).save, { ...chat, favorite:true });
+});
+
+test("a reviewed delete rejects a same-count swap or merge from another tab",()=>{
+  const {rows,folder,chat}=fixture();
+  const action={type:"delete",id:folder.id,count:3,reviewed:deletionSnapshot(rows,folder.id)};
+  assert.equal(planChange([...rows].reverse(),action).remove.length,3);
+  for(const patch of [{id:"replaced"},{imports:[{}]},{name:"Changed"}])
+    assert.throws(()=>planChange(rows.map(i=>i===chat?{...i,...patch}:i),action),/changed/);
 });

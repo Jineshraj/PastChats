@@ -127,3 +127,9 @@ test("two ZIP members with exactly the same path keep independent original bytes
     assert.deepEqual(values,["one","two"]);
   } finally { await z.close(); }
 });
+
+test("ZIP just over 1 GiB fails before any archive data is read",async()=>{
+  let read=false;
+  await assert.rejects(open({size:1024**3+1,slice(){read=true;throw Error("Unexpected read");}}),/1 GiB/);
+  assert.equal(read,false);
+});

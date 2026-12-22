@@ -94,7 +94,9 @@ export function Attachment({id,asset}:Props) {
       const url = URL.createObjectURL(data.slice(0,data.size,"application/octet-stream"));
       const a = document.createElement("a");
       a.href = url;
-      a.download = name.replace(/[\\/:*?"<>|]/g,"_") + (/\.(?:html?|xhtml|svg|js|mjs|exe|bat|cmd|ps1|hta)$/i.test(name) ? ".download" : "");
+      const cleaned=name.replace(/[\\/:*?"<>|\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g,"_").trim().replace(/[. ]+$/,"");
+      const passive=/\.(?:jpe?g|png|gif|webp|avif|heic|heif|mp4|mov|webm|3gp|mp3|ogg|opus|wav|m4a|aac|avi|mkv|flac|txt|pdf)$/i;
+      a.download = passive.test(cleaned) ? cleaned : (cleaned || "attachment")+".download";
       try { a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1500); }
     } catch { setDownloadError(true); }
   }

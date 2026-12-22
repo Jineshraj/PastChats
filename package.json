@@ -6,6 +6,7 @@
     "worker": "esbuild import-worker=src/workers/import.worker.ts search-worker=src/workers/search.worker.ts backup-worker=src/workers/backup.worker.ts --bundle --platform=browser --target=es2022 --inject:./scripts/no-network.js --minify --outdir=public/app",
     "dev": "npm run worker && next dev",
     "build": "npm run worker && next build && node scripts/offline.mjs",
+    "build:pages": "node scripts/pages-check.mjs && npm run build",
     "preview": "node scripts/preview.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "typecheck": "tsc --noEmit"

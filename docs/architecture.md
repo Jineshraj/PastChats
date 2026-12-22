@@ -21,11 +21,11 @@ PastChats bundles Tailwind, Lucide and local Fontsource assets. IBM Plex Sans, I
 
 The post-build script generates a versioned service worker from a fixed allowlist of application assets and the exported workspace HTML. It never caches arbitrary requests or user files. It is scoped to `/app/`. Installation happens after a successful online visit. Updates wait for existing clients to close. Public pages are outside this offline scope.
 
-The production export includes a Content Security Policy meta tag before application scripts. The loopback preview also sets the following workspace header. Mirror it at the static host for the **HTML document only**. Serve `/app/import-worker.js`, `/app/search-worker.js` and `/app/backup-worker.js` with `default-src 'none'` and allow `connect-src 'self'` for `/app/sw.js` so the latter can cache the build. Next.js emits inline bootstrap code during export. The preview server is a development utility only.
+The post-build step removes hydration scripts and their preloads on the eight static publication routes. Keep these routes server-rendered with normal anchors. Revisit that transformation before introducing interactive components or changing the Next.js export format. The workspace retains its client runtime.
 
-```text
-default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'; connect-src 'none'; worker-src 'self'; img-src 'self' blob:; media-src blob:; frame-src 'none'
-```
+`scripts/headers.mjs` computes SHA-256 hashes of the exact inline Next.js bootstrap blocks in the exported workspace. The HTML gets an early CSP meta tag. The loopback preview and generated Pages `_headers` use the same policy with header-only framing protection. Scripts are limited to the origin and those hashes. React positioning and virtualization still require inline styles. Connections, frames, objects, base changes and form submissions are blocked. Media uses local Blob URLs. The three processing workers disallow connections. The service worker alone needs same-origin fetches for the shell. See [Pages setup](cloudflare-pages.md) before changing headers or rewriting HTML.
+
+Deletion confirmation captures IDs, parent relationships, names, update times and import counts. The write transaction compares that snapshot again to catch cross-tab changes even when the subtree count is unchanged. A mismatch requires another review. Opening a conversation leaves the snapshot valid.
 
 ## Verification
 

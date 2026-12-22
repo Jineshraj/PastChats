@@ -1,11 +1,26 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
+import { pagesHeaders, policyFor } from "./headers.mjs";
+
+// The eight publication routes use static text, CSS and ordinary anchors.
+// Avoid hydrating a second application there. Leave the workspace intact.
+const platforms=["whatsapp","telegram","messenger"];
+for (const path of ["","guides/",...platforms.flatMap(p=>[p+"/","guides/"+p+"/"])]) {
+  const file="out/"+path+"index.html";
+  const html=(await readFile(file,"utf8"))
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
+    .replace(/<link\b[^>]*\bas="script"[^>]*>/gi,"");
+  if (!html.includes("<h1") || html.includes("<script") || html.includes("<div hidden id="))
+    throw Error("Check static publication markup in "+file);
+  await writeFile(file,html);
+}
 
 // Only precache build output. Never add user-selected files or arbitrary requests.
 // A static host may not support custom headers. Restrict the exported document
 // before it loads any scripts. The service worker has its own asset-only policy.
 const document = await readFile("out/app/index.html", "utf8");
-const policy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'none'; worker-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
+const policy = policyFor(document);
+await writeFile("out/_headers",pagesHeaders(policy));
 await writeFile("out/app/index.html", document.replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="${policy}"/>`));
 const assets = (await readdir("out/_next/static", { recursive: true }))
   .filter(name => /\.(js|css|woff2?)$/.test(name))

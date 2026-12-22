@@ -20,16 +20,55 @@ test("public pages have distinct titles, canonical URLs and sitemap entries", {s
   const sitemap = await readFile("out/sitemap.xml","utf8");
   const paths = ["/","/guides/",...["whatsapp","telegram","messenger"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];
   const titles = new Set();
+  const descriptions=new Set();
+  const robots=await readFile("out/robots.txt","utf8");
+  assert.equal((sitemap.match(/<loc>/g)??[]).length,paths.length);
   for (const path of paths) {
     const html = await readFile("out"+path+"index.html","utf8");
     const canonical = html.match(/rel="canonical" href="([^"]+)"/)[1];
     assert.equal(new URL(canonical).pathname,path);
+    assert.ok(robots.includes("Sitemap: "+new URL("/sitemap.xml",canonical).href));
+    assert.ok(html.includes('property="og:url" content="'+canonical+'"'));
+    assert.equal((html.match(/<h1\b/g)??[]).length,1);
+    assert.doesNotMatch(html,/<script\b|as="script"|<div hidden id=/);
+    assert.ok(html.includes('href="/app/"'));
+    for(const [,href] of html.matchAll(/<a\b[^>]*href="(\/[^"]*)"/g)){
+      const local=new URL(href,canonical);
+      assert.ok(existsSync("out"+local.pathname+"index.html"),href);
+    }
     assert.ok(sitemap.includes("<loc>"+canonical+"</loc>"));
     assert.match(html,/name="description"/);
     titles.add(html.match(/<title>(.+?)<\/title>/)[1]);
+    descriptions.add(html.match(/name="description" content="([^"]+)"/)[1]);
   }
   assert.equal(titles.size,paths.length);
+  assert.equal(descriptions.size,paths.length);
   assert.doesNotMatch(sitemap,/\/app\//);
+});
+
+test("Pages protects the workspace, limits bootstrap scripts and ships installable assets", {skip:!built},async()=>{
+  const html=await readFile("out/app/index.html","utf8");
+  const headers=await readFile("out/_headers","utf8");
+  const policy=html.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.ok(headers.includes(policy+"; frame-ancestors 'none'"));
+  assert.doesNotMatch(policy,/script-src[^;]*unsafe-/);
+  for(const [,attrs,code] of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/g)) {
+    if(attrs.includes('src=')) continue;
+    const digest=createHash("sha256").update(code.replace(/\r\n?/g,"\n")).digest("base64");
+    assert.ok(policy.includes("'sha256-"+digest+"'"));
+  }
+  for(const name of ["import","backup","search"])
+    assert.ok(headers.includes("/app/"+name+"-worker.js\n  Content-Security-Policy: default-src 'none'; connect-src 'none'"));
+  assert.match(headers,/\/app\/sw.js\n.*connect-src 'self'\n  Cache-Control: no-cache/);
+  const manifest=JSON.parse(await readFile("out/app/manifest.webmanifest","utf8"));
+  for(const key of ["scope","start_url","id"]) assert.equal(manifest[key],"/app/");
+  assert.equal(manifest.display,"standalone");
+  for(const size of [192,512]) {
+    const icon=manifest.icons.find(i=>i.sizes===size+"x"+size);
+    const png=await readFile("out"+icon.src);
+    assert.equal(png.readUInt32BE(16),size);
+    assert.equal(png.readUInt32BE(20),size);
+  }
 });
 
 test("workspace is noindex and service worker precaches only local files", {skip: !built}, async () => {
@@ -40,14 +79,16 @@ test("workspace is noindex and service worker precaches only local files", {skip
   const worker = await readFile("out/app/sw.js","utf8");
   const events = {};
   const files = new Map();
-  const cache = { addAll: async paths => {
-    for (const path of paths) {
+  const cache = { addAll: async requests => {
+    for (const request of requests) {
+      assert.equal(request.cache,"reload");
+      const path=new URL(request.url).pathname;
       assert.match(path, /^\/(app\/|archive\.svg|_next\/static\/)/);
       files.set(path, await readFile("out"+(path === "/app/" ? "/app/index.html" : path)));
     }
   }, match: path => files.get(path) };
   const origin = "https://example.test";
-  vm.runInNewContext(worker, { location:{origin}, URL, caches:{open:async()=>cache}, self:{addEventListener:(k,v)=>events[k]=v} });
+  vm.runInNewContext(worker, { location:{origin}, URL, Request, caches:{open:async()=>cache}, self:{addEventListener:(k,v)=>events[k]=v} });
   let pending;
   events.install({waitUntil:p=>pending=p});
   await pending;

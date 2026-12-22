@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { destinations, pathTo, subtree, type Item } from "@/core/library";
+import { deletionSnapshot, destinations, pathTo, subtree, type Item } from "@/core/library";
 import { applyAction } from "@/db/library";
 
 export type Dialog =
@@ -18,6 +18,7 @@ export function EntryDialog({ dialog, items, close, done }: Props) {
   const title = { create: "New", rename: "Rename", move: "Move", delete: "Delete" }[dialog.type] + " " + kind;
   const choices = destinations(items, item);
   const [count] = useState(() => item ? subtree(items, item.id).size : 0);
+  const [reviewed] = useState(()=>dialog.type==="delete" ? deletionSnapshot(items,dialog.item.id) : undefined);
   useEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
@@ -47,7 +48,7 @@ export function EntryDialog({ dialog, items, close, done }: Props) {
           done(parentId);
           break;
         case "delete":
-          await applyAction({ type: "delete", id: dialog.item.id, count });
+          await applyAction({ type: "delete", id: dialog.item.id, count, reviewed });
           done(dialog.item.parentId);
       }
     } catch (e) {
@@ -62,9 +63,9 @@ export function EntryDialog({ dialog, items, close, done }: Props) {
         <h2 id="dialog-title">{title}</h2>
         <button type="button" title="Close" onClick={close}><X/></button>
       </div>
-      {dialog.type === "delete" && <p>Delete <bdi>{item?.name}</bdi>{count > 1 && " and " + (count - 1) + " nested entries"} from this browser? This cannot be undone.</p>}
+      {dialog.type === "delete" && <p>Delete <bdi>{item?.name}</bdi>{count > 1 && " and " + (count - 1) + " nested entries"} from this browser? Messages, files and bookmarks in this selection will be erased. This cannot be undone.</p>}
       {(dialog.type === "rename" || dialog.type === "create") && <label>Name
-        <input name="name" dir="auto" autoFocus required defaultValue={item?.name} maxLength={200}/>
+        <input name="name" dir="auto" autoFocus autoComplete="off" spellCheck={false} required defaultValue={item?.name} maxLength={200}/>
       </label>}
       {(dialog.type === "create" || dialog.type === "move") && <label>{item ? "Move “" + item.name + "” to" : "Location"}
         <select name="parent" required defaultValue={dialog.type === "create" ? dialog.parentId : ""}>

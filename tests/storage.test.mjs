@@ -14,6 +14,10 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   runInThisContext(await readFile("public/app/import-worker.js","utf8"));
   const file = new File([await readFile("tests/fixtures/Family.zip")],"Family.zip");
   const request = async data => {await self.onmessage({data});return sent.at(-1);};
+  const oversized=await request({type:"read",file:{name:"chat.txt",size:32*1024**2+1},order:"auto"});
+  assert.match(oversized.reason,/32 MiB/);
+  const unsupported=await request({type:"read",file:{name:"chat.json",size:30},order:"auto"});
+  assert.match(unsupported.reason,/Only WhatsApp/);
   assert.equal((await request({type:"read",file,order:"auto"})).type,"preview");
   const save = {type:"save",name:"Synthetic",parentId:"whatsapp"};
   const add = IDBObjectStore.prototype.add;

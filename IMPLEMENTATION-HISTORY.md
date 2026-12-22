@@ -946,3 +946,65 @@ The next fresh-profile test matched the record snapshots but opened Messenger du
 | Fresh offline profile at 360 px | Restore, reload, message and media comparisons, history, bookmark and folder passed |
 
 The direct-write test substituted a real browser-managed temporary file handle for the native picker. Physical mobile hardware, other browser engines and peak memory were not measured. The [backup notes](docs/backup.md) describe limits, reproduction steps and remaining cases where duplicates or missing attachments may be retained.
+
+## Milestone 6 · Production readiness
+
+The starting point was the approved Milestone 5 commit `c4d39f9`. The local and GitHub main branches already pointed to that commit. This pass focused on failure cases, browser coverage and preparing a static build. The [release report](docs/release-readiness.md) records the measurements, reproduction steps and issues that remain open.
+
+### A confirmed deletion could affect a different set of records
+
+**Problem.** Imagine tab A showing a confirmation for a folder and one conversation. In tab B someone moves the conversation out of the folder and another one into it. The count on the confirmation still matches. A second case is a new import into the same conversation while the confirmation is open. The folder still has the same number of children. The amount of data that would be lost has changed.
+
+**Cause.** The database checked the current subtree size against the dialog's saved count. This caught additions and removals that changed the count. It could miss replacements or merges. Recalculating the expected state from a live subscription each time the dialog rendered would also let a change slip through.
+
+**Fix.** The dialog captures the reviewed members when it opens. It stores a deterministic representation of IDs, parent IDs, names, update times and import counts. The write transaction loads current metadata and compares it before removing any rows. A mismatch stops the operation and asks the user to reopen the dialog. The snapshot excludes message bodies, attachment bytes and last-opened time. Merely viewing a conversation should not change what is being deleted.
+
+**Verification.** The new library test changes an ID, a name and an import history separately without changing the count. Each invalidates the original review. Reordering the same rows still succeeds. The database tests also check cleanup of the associated search and bookmark records.
+
+### Two paths into the same parser had different limits
+
+**Problem.** Reading TXT in small chunks kept decoding bounded, but the preview retained parsed rows. A standalone TXT could consume resources beyond the limits already applied to a ZIP transcript. A file selected outside the chooser's suggested extensions could also reach the text path.
+
+**Fix.** Both paths share the 32 MiB and 250,000-message bounds. The worker checks the extension and size before parsing standalone text. Errors now identify the type or size problem. A ZIP larger than 1 GiB gets a separate explanation from a malformed directory. The new tests reject a standalone TXT one byte beyond its limit and a ZIP one byte over the ceiling. The ZIP test ensures no content read is required to decide.
+
+**Remaining risk.** A valid import and a portable backup use different layouts. The backup adds a catalog, hashes, per-chat records and multiple entries for large originals. A chat can exceed the backup format even when the incoming ZIP fits. The import preview warns for at least 900 MiB of original files or 9,000 assets. Merges and large metadata can still exceed limits below those thresholds. Keep independent originals. A single oversized conversation cannot be split by this format.
+
+### Large archive performance needed a browser measurement
+
+**Problem.** Worker time and IndexedDB storage figures did not tell us how much memory the browser occupied while creating and saving Blobs. A small JavaScript heap can coexist with large native buffers and storage processes.
+
+**Method.** A Python runner builds temporary archives in small writes, starts the production browser test and samples its Chrome child processes about ten times a second. It records resident memory and private bytes just before opening the importer and during the run through Health. The runner declines to start below 1,800 MiB of available system memory and requests a stop below 1,200 MiB. Those checks protect the benchmark machine only.
+
+**Result.** The final 1,023 MiB example had 16 synthetic binary originals. All 16 were saved and correctly listed as unsupported for preview. Health recorded no missing, ambiguous or corrupt attachments. The process tree reached 1,827.7 MiB resident and 1,642.6 MiB private during 8.687 seconds of UI time. The app reported 8.09 seconds of processing and about 1,023.1 MiB of storage growth. The 64 and 256 MiB runs reached 653.0 and 938.7 MiB resident. Shared pages and the time between samples limit precision. Dense text, decoding large photos and mobile storage can behave differently. The evidence supports keeping the current limit.
+
+### The static host needed the same protections as the preview
+
+**Problem.** A server-side preview rule alone cannot protect a static export on another host. Next includes inline initialization blocks in the workspace. Broad inline script permission would allow more code than the exported document needs. A hand-maintained list of hashes would break whenever a build changed one of those blocks.
+
+**Fix.** The post-build step computes hashes from the actual workspace HTML and builds both the early policy in the page and the Pages response rules. The loopback server uses the same policy generator. Inline styles remain available for layout. The three data workers cannot issue network requests under their response policies. The service worker needs same-origin access to populate the offline shell. Tests recompute each bootstrap hash, reject broad inline script permissions and check worker rules. Rewriting HTML after the build can still break the hashes.
+
+**Related download risk.** Protecting a short list of executable extensions left other unfamiliar names and misleading direction controls untouched. The download path now cleans control characters, path separators and bidirectional overrides. It adds a protective suffix unless the name ends in a recognized media, text or PDF extension. This affects the suggested filename only. A downloaded attachment still requires the user's trust.
+
+### Updates needed a failure case and a real database upgrade
+
+**Problem.** A working offline reload says little about an interrupted update. Fixed worker filenames can outlive a release in an HTTP cache. Replacing the running application while an import is active could also mix versions.
+
+**Fix and verification.** Worker registration bypasses the update cache. Shell installation requests fresh assets and waits for the complete allowlist. The browser test starts with a seeded version 1 database, checks that the nested record survives opening version 4, and imports a synthetic transcript. A test server then advertises a candidate with one missing asset. It becomes redundant while the active shell stays available. A valid candidate waits for the previous client to close. The next client sees the new cache, reloads offline and can read the Malayalam message. Separate database tests cover the version 2 transcript and version 3 search migration paths.
+
+**Installation limits.** Chrome installed and launched the application using its automation protocol. Edge accepted installation and removal, but standalone launch timed out. A second attempt to open the current page in the installed app did not confirm standalone display. The tab-based tests still passed in Edge. A manual desktop launch remains an open check. No physical phone or OS share picker was used.
+
+### Narrow screens, contrast and unclear recovery guidance
+
+**Problem.** Sidebar users could reach background controls, and closing the drawer could lose keyboard focus. Sender contrast depended on a brightness filter. Some links needed a cue beyond color. A workspace error shown only in the folder listing could disappear while a chat was open. Empty Telegram and Messenger folders also needed a clear distinction between organization and supported imports.
+
+**Fix.** The open drawer makes the main content inert, focuses the close control and returns focus on dismissal when appropriate. Switching to desktop releases the drawer. Explicit dark sender colors, revised alerts and underlined links address contrast and recognition. Workspace errors now remain visible above the active view. Empty states, import prompts and the storage dialog explain supported formats, browser eviction and unencrypted backups. Invalid preference values fall back to supported settings.
+
+**Verification.** The three desktop browsers passed the narrow keyboard and offline checks. Chrome touch emulation covered 320 and 360 px. The accessibility rescan across nine sample screens reported no violations under the selected WCAG A and AA rules. A narrow breadcrumb can still show a partial ancestor while scrolled to the current chat. Manual assistive technology and phone testing remain outstanding.
+
+### Public pages were downloading unnecessary runtime code
+
+**Problem.** The eight publication routes contain static text and normal links. The exported HTML still requested client scripts and preloads on those routes. The home page accounted for 712,825 encoded body bytes on the local measurement.
+
+**Fix.** A build step targets those eight explicit routes and removes their scripts and script preloads. It checks for the main heading and unexpected hidden markup. The workspace retains its runtime. The same measurement fell to 235,731 bytes. Tests check distinct metadata, canonical URLs, internal links and sitemap coverage. Any future interactive publication component must revisit this build step.
+
+**Release boundary.** The production build now requires an HTTPS site origin, bundles workers and generates the static host rules. The test build used a reserved example origin so that no production domain was assumed. The [Cloudflare Pages notes](docs/cloudflare-pages.md) cover host checks and rollback. No public preview or production deployment was made.
