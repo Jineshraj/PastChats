@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "worker": "esbuild import-worker=src/workers/import.worker.ts search-worker=src/workers/search.worker.ts --bundle --platform=browser --target=es2022 --inject:./scripts/no-network.js --minify --outdir=public/app",
+    "worker": "esbuild import-worker=src/workers/import.worker.ts search-worker=src/workers/search.worker.ts backup-worker=src/workers/backup.worker.ts --bundle --platform=browser --target=es2022 --inject:./scripts/no-network.js --minify --outdir=public/app",
     "dev": "npm run worker && next dev",
     "build": "npm run worker && next build && node scripts/offline.mjs",
     "preview": "node scripts/preview.mjs",

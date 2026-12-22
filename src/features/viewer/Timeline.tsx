@@ -74,7 +74,7 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
           return <button key={name} aria-pressed={tab === name} onClick={()=>setTab(name)}><Icon/>{name}</button>;
         })}
       </nav>
-      <Health summary={summary}/>
+      <Health summary={summary} imports={conversation.imports}/>
     </div>
     {tab === "Chat" ? <Messages conversation={conversation} summary={summary} {...tools}/> :
       summary.report ? <Gallery key={tab} id={conversation.id} group={tab} count={summary.report.groups[tab]}/> :
@@ -138,7 +138,7 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
 
   return <>
     <div className="chat-tools flex flex-wrap items-center gap-3">
-      <span>{summary.count.toLocaleString()} messages</span>
+      <span>{summary.count.toLocaleString()} {summary.count===1?"message":"messages"}</span>
       <button title="Jump to date" onClick={jump}><CalendarDays/><span>Jump to date</span></button>
       <label className="flex items-center gap-2 ml-auto">My Perspective
         <select value={perspective ?? ""} onChange={e => {

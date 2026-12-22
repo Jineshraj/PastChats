@@ -3,6 +3,7 @@ import { FileText, LockKeyhole, TriangleAlert, Upload, X } from "lucide-react";
 import { pathTo, type Item } from "@/core/library";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
 import type { ImportRequest, ImportResponse } from "@/core/import";
+import type { MergePlan } from "@/core/merge";
 import { bytes, type Report } from "@/core/archive";
 
 type Props = { items: Item[]; destination: string; close: () => void; done: (id: string) => void };
@@ -41,6 +42,11 @@ export function ImportDialog({ items, destination, close, done }: Props) {
   const folders = items.filter(i => i.kind !== "conversation" && i.platform === "whatsapp");
   const [folder, setFolder] = useState(folders.some(f => f.id === destination) ? destination : "whatsapp");
   const [preview, setPreview] = useState<Preview>();
+  const [target,setTarget]=useState("");
+  const [merge,setMerge]=useState<MergePlan>();
+  const [skip,setSkip]=useState(false);
+  const [recover,setRecover]=useState(false);
+  const chats=items.filter(i=>i.kind==="conversation" && i.platform==="whatsapp");
   const [report, setReport] = useState<Report>();
   const [stage, setStage] = useState("");
   const [status, setStatus] = useState<"idle" | "reading" | "saving" | "cancelling">("idle");
@@ -62,8 +68,11 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     worker.current = null;
   }
 
-  function read(input: File, choice: DateChoice) {
+  function read(input: File, choice: DateChoice, id=target) {
     worker.current?.terminate();
+    setMerge(undefined);
+    setSkip(false);
+    setRecover(false);
     setOrder(choice);
     setFile(input);
     setPreview(undefined);
@@ -81,13 +90,13 @@ export function ImportDialog({ items, destination, close, done }: Props) {
         if (worker.current !== w) return;
         switch (data.type) {
           case "progress": setStage(data.stage); return setPercent(data.percent);
-          case "preview": setReport(data.report); setPreview(data.preview); setStatus("idle"); return;
+          case "preview": setReport(data.report); setPreview(data.preview); setMerge(data.merge); setStatus("idle"); return;
           case "cancelled": return close();
           case "failed": return fail(data.reason);
           case "saved": return done(data.id);
         }
       };
-      w.postMessage({ type: "read", file: input, order: choice } satisfies ImportRequest);
+      w.postMessage({ type: "read", file: input, order: choice, target:id } satisfies ImportRequest);
     } catch { unavailable(); }
   }
 
@@ -96,8 +105,8 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     setStatus("cancelling");
     worker.current?.postMessage({ type: "cancel" } satisfies ImportRequest);
   }
-  const ready = preview && !preview.needsChoice && preview.start !== null && title.trim() &&
-    folders.some(f => f.id === folder) && !saving;
+  const ready = preview && !preview.needsChoice && preview.start !== null &&
+    (target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder)) && !saving;
 
   return <dialog className="import-dialog" ref={dialog} aria-labelledby="import-title" onCancel={e => { e.preventDefault(); cancel(); }}>
     <form onSubmit={event => {
@@ -106,7 +115,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
       setStatus("saving");
       setStage("Checking storage");
       setPercent(0);
-      worker.current?.postMessage({ type: "save", name: title.trim(), parentId: folder } satisfies ImportRequest);
+      worker.current?.postMessage({ type: "save", name: title.trim(), parentId: folder, skip, recover } satisfies ImportRequest);
     }}>
       <div className="flex items-center justify-between">
         <h2 id="import-title">Import WhatsApp chat</h2>
@@ -127,15 +136,33 @@ export function ImportDialog({ items, destination, close, done }: Props) {
             }}/>
         </label>
         {file && <>
-          <label>Conversation name<input value={title} dir="auto" maxLength={200} required disabled={saving} onChange={e => setTitle(e.target.value)}/></label>
+          {chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
+            setTarget(e.target.value); read(file,order,e.target.value);
+          }}>
+            <option value="">New conversation</option>
+            {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
+          </select></label>}
+          {!target && <label>Conversation name<input value={title} dir="auto" maxLength={200} required disabled={saving} onChange={e => setTitle(e.target.value)}/></label>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <label>Destination folder<select value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
+            {!target && <label>Destination folder<select value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}
-            </select></label>
+            </select></label>}
             <label>Date order<select disabled={saving} value={order} onChange={e => read(file, e.target.value as DateChoice)}>
               {Object.entries(orders).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
             </select></label>
           </div>
+          {preview && merge && <div className="import-summary grid gap-2">
+            <strong>Merge preview</strong>
+            <p>{merge.count} existing · {merge.overlap} possible duplicates · {preview.count-(skip?merge.overlap:0)} to append</p>
+            <p>Only an exact match between the old ending and new beginning is flagged. Repeats can be genuine. Messages stay in import order.</p>
+            {!!merge.overlap && <>
+              <p>Last matching message · {merge.last}</p>
+              {merge.next && <p>First after overlap · {merge.next}</p>}
+              <label className="check"><input type="checkbox" disabled={saving} checked={skip} onChange={e=>setSkip(e.target.checked)}/>Skip the first {merge.overlap} matching messages</label>
+            </>}
+            {!!merge.recover && <label className="check"><input type="checkbox" disabled={saving} checked={recover} onChange={e=>setRecover(e.target.checked)}/>Recover up to {merge.recover} missing attachments by unique filename</label>}
+            <p>Incoming files are retained even when you skip messages. This can add duplicate media.</p>
+          </div>}
           {preview && report && <div className="import-summary">
             {report.transcript && <p><strong>Transcript</strong> · {report.transcript}</p>}
             <p>{report.counts.available + report.counts.unsupported} files · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} links</p>
@@ -144,12 +171,12 @@ export function ImportDialog({ items, destination, close, done }: Props) {
           {preview && <PreviewDetails preview={preview}/>}
         </>}
         {error && <p role="alert">{error}</p>}
-        <p className="flex gap-2"><LockKeyhole/>Creates a new conversation on this device. Keep the original file as a separate backup.</p>
+        <p className="flex gap-2"><LockKeyhole/>Keep the original file as a separate backup. {target?"Merging cannot be undone.":"Creates a new conversation on this device."}</p>
       </div>
       <div className="import-footer flex items-center gap-2">
         {status !== "idle" && <span role="status">{status === "cancelling" ? "Cancelling…" : stage + " " + percent + "%"}<progress max={100} value={percent}/></span>}
         <button className="btn ml-auto" type="button" onClick={cancel} disabled={status === "cancelling"}>Cancel</button>
-        <button className="btn primary" disabled={!ready}>Import chat</button>
+        <button className="btn primary" disabled={!ready}>{target?"Confirm merge":"Import chat"}</button>
       </div>
     </form>
   </dialog>;

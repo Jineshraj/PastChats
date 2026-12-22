@@ -1,6 +1,6 @@
 # PastChats
 
-PastChats is a browser-local conversation library. Import WhatsApp TXT and ZIP exports from Android and iPhone, search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Keep original exports and independent copies outside the browser.
+PastChats is a browser-local conversation library. Import and update WhatsApp TXT and ZIP exports from Android and iPhone, search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
 
 ## Run locally
 
@@ -27,8 +27,10 @@ The Node test runner uses TypeScript stripping. The static export checks need a 
 5. Let the production workspace finish its first online load. Stop the local preview and reload the same `/app/` URL. Import `tests/fixtures/ios.txt` offline. Public pages require the host.
 6. Open **Search all archives** with Ctrl+K or Cmd+K. Search for **🌻**, try a sender or date filter, open a result and step through the matches. The header search starts in the current chat or folder.
 7. Bookmark a message, reopen **Bookmarks** after refreshing and try **Jump to date**. Use the square beside one or more messages to copy them or preview a text-only share.
+8. Select **Backup & storage** in the sidebar. Save a conversation, a folder or the full library to a private location. Try restoring in a separate browser profile. The backup is unencrypted. SHA-256 checks detect damage but cannot prove who made the file.
+9. Import another export, select a conversation under **Import into**, and review the overlap before confirming. All incoming messages are kept by default. Only skip an overlap if you know it is the same set of messages.
 
-See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs/zip-import.md) and [search, bookmarks and sharing](docs/search.md) for assumptions, measurements and limits. Both workers build automatically before development and production builds. During development, run `npm run worker` after editing worker dependencies and reload the workspace.
+See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs/zip-import.md), [search, bookmarks and sharing](docs/search.md) and [portable backup and incremental imports](docs/backup.md) for assumptions, measurements and limits. All three workers build automatically before development and production builds. During development, run `npm run worker` after editing worker dependencies and reload the workspace.
 
 ## Publishing
 
@@ -36,7 +38,7 @@ Set `SITE_URL` to the final HTTPS origin before building, for example `$env:SITE
 
 ## Release boundary
 
-Milestone 4 is the current release boundary. The public MVP still requires portable backup with a tested restore path. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
+Milestone 5 adds portable backups and incremental WhatsApp imports. Telegram and Messenger parsing remain deferred. The platform pages and guides explain how to save exports independently of PastChats.
 
 The original HTML design reference contains embedded images and stays local. It is excluded from Git and the static output. The export test verifies its SHA-256 when present. A fresh checkout works without it.
 

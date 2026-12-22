@@ -23,7 +23,7 @@ try {
     const url = new URL(r.url());
     if (url.protocol==="blob:" || url.protocol==="data:") return;
     if (url.origin!==origin || url.search || r.method()!=="GET" || r.postData() ||
-        !/^\/(?:app\/(?:sw\.js|manifest\.webmanifest|icon-\d+\.png|(?:import|search)-worker\.js)?|_next\/static\/[\w./~-]+|archive\.svg)$/.test(url.pathname)) issues.push(r.url());
+        !/^\/(?:app\/(?:sw\.js|manifest\.webmanifest|icon-\d+\.png|(?:import|search|backup)-worker\.js)?|_next\/static\/[\w./~-]+|archive\.svg)$/.test(url.pathname)) issues.push(r.url());
   });
   const el = s=>page.locator(s);
   const click = s=>el(s).first().click();

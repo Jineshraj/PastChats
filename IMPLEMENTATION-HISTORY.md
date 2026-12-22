@@ -890,3 +890,59 @@ The browser clipboard check initially reported a mismatch even though both messa
 The initial 360-pixel test found no horizontal overflow. A screenshot still showed the gallery labels breaking across several lines because flex items could shrink and the workspace permits long message words to wrap anywhere. The navigation buttons now retain their intrinsic width and keep labels on one line. The narrowest layouts omit the gallery icons and preserve the section names. The browser regression checks the button height in addition to overflow.
 
 The offline test waits for service worker installation, disables networking and reloads. It reopens a saved message, searches an emoji family, uses selection and the share preview, removes the bookmark and checks next and previous matches. The production cache includes the search worker. The test rejects unexpected request paths, query parameters, request bodies and non-local destinations. Physical mobile devices and a real recipient application remain outside this test. See [the Milestone 4 notes](docs/search.md) for reproduction steps and limitations.
+
+## Milestone 5 · Portable backups and incremental imports
+
+### 5.1 Keeping a portable copy separate from browser storage
+
+The archive originally depended on a single browser profile. The message store alone could not reproduce the library because messages refer to attachment indexes, bookmarks use conversation IDs and sequence numbers, and files live in a separate Blob store. Copying every IndexedDB store would also include a disposable search index tied to its current implementation.
+
+The version 1 backup has its own manifest and saves the parent-first folder path, conversations and their metadata, asset records, original file bytes, message pages and bookmark keys. The backup omits generated search pages. When saving a single chat or nested folder the writer selects its ancestors as well as its subtree. This preserves where it belonged without bringing along neighboring private chats. A test selects a chat inside two custom folders and checks that another empty chat appears only at the larger folder scope.
+
+Restoring an old database ID directly could overwrite newer work or attach a bookmark to an unrelated message. The importer builds an old-to-new ID map and keeps only the protected platform IDs fixed. It creates fresh records and resolves name collisions under each parent. The test restores into an already populated database and verifies the original chat and its restored copy have different IDs and their own bookmarks.
+
+### 5.2 Large media, integrity and resource limits
+
+Computing a whole-library digest with a single Web Crypto call would require an equally large input buffer. The writer splits each original into chunks of up to 4 MiB and serializes messages, assets and bookmarks in pages of up to 512 records. Each member receives a SHA-256 digest of its actual bytes. The manifest records the exact lengths, paths and digests. Its own digest covers the original UTF-8 manifest bytes. Stored ZIP members avoid compression expansion during restore. The direct writer waits for each write and closes the destination only after finishing the ZIP. The ordinary download uses browser-managed Blob parts.
+
+A ZIP CRC can be correct after someone repacks altered content. One regression test changes a message while rebuilding a valid ZIP. The SHA-256 comparison rejects it. A second test deliberately recomputes the checksums after adding an invalid attachment reference. Structural validation still rejects it. These two tests exercise different checks. An author who controls the file can also generate a consistent set of new digests. The UI therefore tells users that checksums verify integrity, not authenticity, and warns that the ZIP is unencrypted.
+
+The preview pass follows all references before writing. It checks folder ancestry, message numbering, participants, dates, bookmark order and bounds, asset metadata, file sizes, safe preview headers and the inventory of expected members. Restore rereads the file, compares the manifest digest with the reviewed version and verifies the payloads again. This costs a second read but avoids holding all decoded media until the user confirms.
+
+### 5.3 Rollback after a write has started
+
+A storage estimate can be stale, and a quota error may happen after earlier files have already been written. Ordinary asynchronous ZIP reads and digest promises can also give IndexedDB an opportunity to finish a transaction prematurely. Restore wraps external reads with Dexie's transaction keep-alive mechanism and writes every selected item inside one transaction. Any failed check, quota error or observed cancellation aborts that transaction.
+
+The regression tests reject an obviously insufficient estimate, then inject an actual quota exception at the second file insertion. Additional tests interrupt restore after progress has advanced and cancel a merge after the message write. They compare the table counts with the original library after the failures. A separate multi-chunk test checks that cancelling the file writer calls abort instead of closing a partial output, then compares a complete restored file with an independently calculated Node SHA-256 value.
+
+### 5.4 Repeated messages and stale merge previews
+
+WhatsApp exports have no reliable persistent ID per message. A sender can send the same reply several times within the same displayed minute. A set of sender, time and text keys would discard occurrences. The preview instead compares the longest exact run at the end of the existing transcript and beginning of the incoming one. It uses a prefix table to handle repeated patterns and reads the existing tail in pages. It checks raw header and time fields as well as sender and message body.
+
+Skipping is an explicit choice. The synthetic case ends with two identical replies and the incoming file starts with three. Confirming the two-row overlap appends the third occurrence. A separate one-row overlap stays in the chat when the user accepts the default. Merge also checks the original message count and import history length inside the write transaction. A second preview of the old state is rejected after another merge commits.
+
+The previous search worker assumed a conversation ID always referred to an immutable transcript. Appending could leave the final partial search page and in-memory index stale. Merge now invalidates the affected tail. The workspace refreshes the worker and viewer on an import revision change, and a slow backfill checks the current page boundary before publishing. Message sequence numbers and existing bookmarks stay in place.
+
+### 5.5 Missing attachment recovery
+
+The original message rows contain copies of attachment metadata. Repairing only the gallery could leave the timeline showing a missing-file warning. The importer now offers an opt-in repair when a named missing entry maps to one compatible incoming file without an older naming conflict. It keeps the existing attachment index and writes the Blob only after successful extraction. Loading a timeline page refreshes its referenced assets from the authoritative store. A generic omission marker supplies no identity and cannot be repaired this way.
+
+The browser test starts with a TXT file naming a missing photo, bookmarks the message and imports the overlapping Android ZIP. Both merge checkboxes start unchecked. After explicit confirmation, one overlapping message is skipped, the photo becomes visible, the bookmark still points to the first message and the second message is appended. The source filename, sizes, date order, import boundary, skipped count and number of successful repairs are available in Health.
+
+### 5.6 Browser failures and final verification
+
+The first browser assertion matched both the inline missing-file warning and the similar label in the health report. The test now requests the exact visible warning. The first large restore then exposed a source metadata difference. A standalone TXT import had a transcript property set to JavaScript undefined. JSON omits undefined properties. The importer now records the optional inner transcript path only for ZIP files, allowing the original and restored records to compare directly.
+
+The next fresh-profile test matched the record snapshots but opened Messenger during its final folder check. The test had clicked the first listed platform. It now opens WhatsApp by name, independently of the displayed order. The final run passed after a reload in the second offline profile. The test compares hashes of paged original message fields and attachment references, every stored file, all source records and bookmark sequences. It also checks the restored folder in the interface.
+
+| Check | Recorded result |
+| --- | --- |
+| Static build and TypeScript | Passed |
+| Automated tests | 39 passed, zero failed, cancelled or skipped |
+| Prior search, selection, offline and mobile browser checks | Passed with 105,000 synthetic messages |
+| Direct single-conversation file writer | 69,389,912 bytes written and verified |
+| Three-chat full backup | 69,507,436 bytes, 10,016 messages and 75 files |
+| Browser export, verification and restore | 4.462 s, 3.977 s and 5.061 s respectively |
+| Fresh offline profile at 360 px | Restore, reload, message and media comparisons, history, bookmark and folder passed |
+
+The direct-write test substituted a real browser-managed temporary file handle for the native picker. Physical mobile hardware, other browser engines and peak memory were not measured. The [backup notes](docs/backup.md) describe limits, reproduction steps and remaining cases where duplicates or missing attachments may be retained.

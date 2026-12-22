@@ -10,7 +10,7 @@ await writeFile("out/app/index.html", document.replace("<head>", `<head><meta ht
 const assets = (await readdir("out/_next/static", { recursive: true }))
   .filter(name => /\.(js|css|woff2?)$/.test(name))
   .map(name => "/_next/static/" + name.replaceAll("\\", "/"));
-const files = ["/app/", "/archive.svg", "/app/manifest.webmanifest", "/app/icon-192.png", "/app/icon-512.png", "/app/import-worker.js", "/app/search-worker.js", ...assets];
+const files = ["/app/", "/archive.svg", "/app/manifest.webmanifest", "/app/icon-192.png", "/app/icon-512.png", "/app/import-worker.js", "/app/search-worker.js", "/app/backup-worker.js", ...assets];
 const source = await readFile("scripts/service-worker.js", "utf8");
 const digest = createHash("sha256").update(source);
 for (const path of files) digest.update(await readFile("out" + (path === "/app/" ? "/app/index.html" : path)));

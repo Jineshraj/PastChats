@@ -1,0 +1,148 @@
+import { useEffect, useRef, useState } from "react";
+import { Download, HardDrive, LockKeyhole, Upload, X } from "lucide-react";
+import { bytes } from "@/core/archive";
+import type { BackupRequest, BackupResponse, Summary } from "@/core/backup";
+import { pathTo, type Item } from "@/core/library";
+
+type Props={items:Item[]; initial:string; bookmarks:number; close:()=>void};
+type Picker={showSaveFilePicker?:(options:{suggestedName:string})=>Promise<FileSystemFileHandle>};
+const filename=()=>"PastChats-"+new Date().toISOString().slice(0,10)+".pastchats.zip";
+const count=(n:number,label:string)=>n.toLocaleString()+" "+label+(n===1?"":"s");
+
+function Storage({items,bookmarks}:{items:Item[]; bookmarks:number}) {
+  const [estimate,setEstimate]=useState<StorageEstimate>();
+  const chats=items.filter(i=>i.kind==="conversation");
+  const messages=chats.reduce((n,c)=>n+(c.summary?.count ?? 0),0);
+  const files=chats.reduce((n,c)=>n+(c.summary?.report?.storedBytes ?? 0),0);
+  useEffect(()=>{navigator.storage?.estimate().then(setEstimate).catch(()=>{});},[items]);
+  const {usage,quota}=estimate ?? {};
+  return <section className="storage-panel">
+    <div className="flex items-center gap-2"><HardDrive/><strong>Local storage</strong></div>
+    {usage!==undefined && quota!==undefined && quota>0 ? <>
+      <progress aria-label="Estimated site storage" value={usage} max={quota}/>
+      <p>{bytes(usage)} used by this site · {bytes(Math.max(0,quota-usage))} estimated available</p>
+    </> : <p>Storage estimate unavailable</p>}
+    <div className="storage-numbers">
+      {[[chats.length,"Chats"],[messages.toLocaleString(),"Messages"],[bytes(files),"Files"],[bookmarks,"Bookmarks"]].map(([v,k])=>
+        <div key={k}><strong>{v}</strong><small>{k}</small></div>)}
+    </div>
+    <p>Browser storage can be cleared or evicted. Save backups outside this browser.</p>
+  </section>;
+}
+
+export function BackupDialog({items,initial,bookmarks,close}:Props) {
+  const ref=useRef<HTMLDialogElement>(null);
+  const worker=useRef<Worker|null>(null);
+  const [scope,setScope]=useState(initial);
+  const [direct,setDirect]=useState(false);
+  const [summary,setSummary]=useState<Summary>();
+  const [stage,setStage]=useState("");
+  const [percent,setPercent]=useState(0);
+  const [note,setNote]=useState("");
+  const [error,setError]=useState("");
+  const busy=!!stage;
+  useEffect(()=>{
+    const dialog=ref.current!;
+    dialog.showModal();
+    return ()=>{worker.current?.terminate(); dialog.close();};
+  },[]);
+  function finish(message="",error="") {
+    worker.current?.terminate();
+    worker.current=null;
+    setSummary(undefined);
+    setStage("");
+    setNote(message);
+    setError(error);
+  }
+  function cancel() {
+    if (!busy) return close();
+    setStage("Cancelling");
+    worker.current?.postMessage({type:"cancel"});
+  }
+  function run(request:BackupRequest) {
+    setNote(""); setError(""); setPercent(0); setStage("Starting");
+    try {
+      if (request.type!=="restore") {
+        worker.current?.terminate();
+        worker.current=new Worker("/app/backup-worker.js");
+      }
+      const w=worker.current!;
+      w.onerror=w.onmessageerror=()=>finish("","The backup worker stopped. Reopen this dialog to retry.");
+      w.onmessage=({data}:MessageEvent<BackupResponse>)=>{
+        if (worker.current!==w) return;
+        switch (data.type) {
+          case "progress": setPercent(data.percent); setStage(data.stage); return;
+          case "verified": setStage("");setSummary(data.summary);return;
+          case "cancelled": return finish("Cancelled.");
+          case "restored": return finish("Backup restored. Existing conversations were kept.");
+          case "error": return finish("",data.reason);
+          case "exported": {
+            if (!data.blob) return finish("Backup saved to disk.");
+            const url=URL.createObjectURL(data.blob);
+            const a=document.createElement("a");
+            a.download=filename(); a.href=url;
+            try { a.click(); } finally { setTimeout(()=>URL.revokeObjectURL(url),30000); }
+            return finish("Backup prepared. Check your downloads for the saved ZIP.");
+          }
+        }
+      };
+      w.postMessage(request);
+    } catch {finish("","Could not start the backup worker. Try again.");}
+  }
+  async function create() {
+    try {
+      const handle=direct ? await (window as Picker).showSaveFilePicker!({suggestedName:filename()}) : undefined;
+      run({type:"export",scope,handle});
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name==="AbortError")) setError("Unable to choose a file. Try a regular download.");
+    }
+  }
+
+  return <dialog className="backup-dialog" ref={ref} aria-labelledby="backup-title" onCancel={e=>{e.preventDefault();cancel();}}>
+    <header className="flex justify-between items-center">
+      <h2 id="backup-title">Backup &amp; storage</h2>
+      <button title="Close" onClick={cancel}><X/></button>
+    </header>
+    <div className="backup-body">
+      <Storage items={items} bookmarks={bookmarks}/>
+      {!busy && !summary && <>
+        <section>
+          <label>Back up<select value={scope} onChange={e=>setScope(e.target.value)}>
+            <option value="root">Full library</option>
+            {items.map(item=><option key={item.id} value={item.id}>{pathTo(items,item).map(i=>i.name).join(" / ")} · {item.kind==="conversation"?"Chat":"Folder"}</option>)}
+          </select></label>
+          <p>Includes parent folders, original messages, saved files, bookmarks and import history. This ZIP is unencrypted. Keep it private.</p>
+          {"showSaveFilePicker" in window && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
+          <button className="btn primary" onClick={create}><Download/>Create backup</button>
+        </section>
+        <section>
+          <label className="btn restore-pick"><Upload/>Choose backup to restore
+            <input type="file" accept=".zip,application/zip" aria-label="Choose backup to restore" onChange={e=>{
+              const file=e.target.files?.[0]; e.target.value="";
+              if (file) run({type:"verify",file});
+            }}/>
+          </label>
+          <p>Choose a .pastchats.zip file. You can review its contents before restoring.</p>
+        </section>
+      </>}
+      {summary && !busy && <section className="restore-summary">
+        <strong>Verified backup · {new Date(summary.createdAt).toLocaleDateString()}</strong>
+        <p>{count(summary.folders,"folder")} · {count(summary.chats,"chat")} · {count(summary.messages,"message")} · {count(summary.bookmarks,"bookmark")}</p>
+        <p>{count(summary.files,"file")} ({bytes(summary.bytes)}) · estimated space needed {bytes(summary.required)}</p>
+        <p>Restores new copies under the original platforms. Conflicting names receive a restored suffix. Nothing is overwritten.</p>
+        <div className="flex gap-2">
+          <button className="btn" onClick={()=>finish()}>Back</button>
+          <button className="btn primary" onClick={()=>run({type:"restore"})}>Restore copies</button>
+        </div>
+      </section>}
+      <p className="flex gap-2"><LockKeyhole/>SHA-256 checksums verify integrity, not authenticity. Only restore backups you trust.</p>
+      {error && <p role="alert">{error}</p>}
+      {note && <p role="status">{note}</p>}
+      {busy && <section>
+        <span role="status">{stage} · {percent}%</span>
+        <progress max={100} value={percent}/>
+        <button className="btn" onClick={cancel}>Cancel</button>
+      </section>}
+    </div>
+  </dialog>;
+}

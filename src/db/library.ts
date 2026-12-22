@@ -2,8 +2,9 @@ import Dexie, { liveQuery, type Table } from "dexie";
 import { buildPage, packPage, unpackPage, PAGE } from "../core/search.ts";
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
-import { report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
-import { initialFolders, planChange, type Action, type Conversation, type Folder, type Item } from "../core/library.ts";
+import { ArchiveError, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
+import { overlapMatcher, recoverable, type MergePlan } from "../core/merge.ts";
+import { initialFolders, planChange, type Action, type Conversation, type Folder, type Item, type ImportRecord } from "../core/library.ts";
 
 class ArchiveDB extends Dexie {
   bookmarks!: Table<{ conversationId: string; sequence: number }, [string, number]>;
@@ -29,7 +30,7 @@ class ArchiveDB extends Dexie {
   }
 }
 
-const db = new ArchiveDB();
+export const db = new ArchiveDB();
 
 export const bookmarks = liveQuery(() => db.bookmarks.toCollection().primaryKeys());
 
@@ -60,7 +61,9 @@ export async function searchPage(id:string,start:number,end:number) {
   // Legacy imports need no blocking database migration. Never recreate a
   // deleted chat's index, even when another tab deletes it mid-search.
   if (packed) await db.transaction("rw",db.conversations,db.searchPages,async ()=>{
-    if (await db.conversations.get(id)) await db.searchPages.put({conversationId:id,start,packed});
+    const chat = await db.conversations.get(id);
+    if (chat?.summary && Math.min(start+PAGE,chat.summary.count)===end)
+      await db.searchPages.put({conversationId:id,start,packed});
   }).catch(()=>{ /* Search still works when there's no room for a cache. */ });
   return page;
 }
@@ -99,12 +102,12 @@ export async function loadMessages(id: string, start: number, end: number) {
   const rows = await messageRange(id, start, end);
   // A decoder can reject an attachment after import. Refresh the metadata for
   // this page only, so reopening the chat agrees with the gallery and Health.
-  const previews = rows.flatMap(row => row.attachments ?? []).filter(a => a.state === "available");
+  const previews = rows.flatMap(row => row.attachments ?? []);
   if (previews.length) {
     const indexes = [...new Set(previews.map(a => a.index))];
     const current = await db.assets.bulkGet(indexes.map(index => [id,index]));
-    const unavailable = new Set(current.filter(a => a?.state === "unsupported").map(a => a!.index));
-    for (const a of previews) if (unavailable.has(a.index)) a.state = "unsupported";
+    const assets = new Map(current.map(a => [a?.index,a]));
+    for (const a of previews) Object.assign(a,assets.get(a.index));
   }
   return rows;
 }
@@ -136,24 +139,65 @@ export async function recordPlaybackFailure(id: string, index: number) {
   });
 }
 
+const fileAssets = (inv:Inventory)=>inv.assets.filter(a=>a.kind!=="link" && a.state!=="missing" && a.state!=="ambiguous");
+const chatAssets = (id:string)=>db.assets.where(":id").between([id,0],[id,Infinity]).toArray();
+
+export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inventory, signal:AbortSignal,
+  progress:(percent:number,stage:string)=>void):Promise<MergePlan> {
+  const chat = await db.conversations.get(id);
+  if (!chat || chat.platform!=="whatsapp") throw new ArchiveError("Destination conversation unavailable.");
+  const count=chat.summary?.count ?? 0;
+  const scan=overlapMatcher(incoming);
+  let overlap=0;
+  for (let i=Math.max(0,count-incoming.length);i<count;i+=PAGE) {
+    signal.throwIfAborted();
+    progress(Math.floor(100*i/count),"Checking overlap");
+    overlap=scan(await messageRange(id,i,Math.min(count,i+PAGE)));
+  }
+  const recover=recoverable(await chatAssets(id),fileAssets(inv)).size;
+  return {id,revision:chat.imports?.length ?? 0,count,overlap,recover,
+    last:incoming[overlap-1]?.text.slice(0,120),next:incoming[overlap]?.text.slice(0,120)};
+}
+
 // One transaction publishes all rows together or none. Each bulk write yields
 // to the worker event loop so a cancellation can abort the active transaction.
 export async function saveImport(name: string, parentId: string, preview: Preview, messages: ArchiveMessage[],
   signal: AbortSignal, progress: (percent: number, stage: string) => void,
-  inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>) {
+  inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>, source?:ImportRecord,
+  merge?:MergePlan, recover=false) {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
   return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
     signal.throwIfAborted();
-    const parent = await db.folders.get(parentId);
+    const previous=merge && await db.conversations.get(merge.id);
+    if (merge && (!previous || (previous.imports?.length ?? 0)!==merge.revision ||
+      (previous.summary?.count ?? 0)!==merge.count || !source || (source.skipped && source.skipped!==merge.overlap)))
+      throw new ArchiveError("The destination changed. Choose the file again to refresh the merge preview.");
+    const parent = await db.folders.get(previous?.parentId ?? parentId);
     if (parent?.platform !== "whatsapp") throw Error("Destination unavailable");
-    const change = planChange([parent], { type: "create", kind: "conversation", name, parentId });
+    const change = previous ? {save:previous} : planChange([parent], { type: "create", kind: "conversation", name, parentId });
     if (!("save" in change) || change.save.kind !== "conversation") throw Error("Invalid conversation");
     const conversationId = change.save.id;
+    const old=previous ? await chatAssets(conversationId) : [];
+    const start=merge?.count ?? 0;
+    const skip=source?.skipped ?? 0;
+    const targets=recover ? recoverable(old,fileAssets(inventory)) : new Map<number,Asset>();
+    if (merge) {
+      // Only regenerate references for rows actually appended. Preserve original
+      // ZIP entry indexes until extraction has finished.
+      messages=messages.slice(skip).map(({attachments,...row},i)=>({...row,sequence:start+i}));
+      const files=fileAssets(inventory).map(a=>({...a,references:0}));
+      inventory={...inventory,assets:matchAssets(messages,files,inventory.transcript)};
+    }
+    const appended:Asset[]=[];
     let written = 0;
     const sizeWeight = inventory.fileBytes ? 70 : 0;
     for (const asset of inventory.assets) {
-      if (!read || asset.kind === "link" || asset.state === "missing" || asset.state === "ambiguous") continue;
+      if (!read || asset.kind === "link" || asset.state === "missing" || asset.state === "ambiguous") {
+        asset.index=old.length+appended.length;
+        appended.push(asset);
+        continue;
+      }
       signal.throwIfAborted();
       // Keep the transaction active while zip.js checks and inflates ONE file.
       let blob;
@@ -173,24 +217,69 @@ export async function saveImport(name: string, parentId: string, preview: Previe
         signal.removeEventListener("abort",abort);
       }
       signal.throwIfAborted();
+      const target=targets.get(asset.index);
+      if (blob && target && source) {
+        asset.index=target.index;
+        asset.references+=target.references;
+        source.recovered++;
+        Object.assign(target,asset);
+        await db.assets.put({...asset,conversationId});
+      } else {
+        asset.index=old.length+appended.length;
+        appended.push(asset);
+      }
       if (blob) await db.files.add({ conversationId, index:asset.index, blob });
       written += asset.size;
     }
     const size = 1000;
-    for (let i=0; i<inventory.assets.length; i+=size) {
+    for (let i=0; i<appended.length; i+=size) {
       signal.throwIfAborted();
-      await db.assets.bulkAdd(inventory.assets.slice(i,i+size).map(asset=>({ ...asset, conversationId })));
+      await db.assets.bulkAdd(appended.slice(i,i+size).map(asset=>({ ...asset, conversationId })));
+    }
+    if (merge && messages.length) {
+      const first=Math.floor(start/PAGE)*PAGE;
+      await db.searchPages.where(":id").between([conversationId,first],[conversationId,Infinity]).delete();
+      const last=await db.messages.get([conversationId,start-1]);
+      if (messages[0].timestamp!==null && last?.timestamp!=null)
+        messages[0].startsDay=Math.floor(messages[0].timestamp/86400000)!==Math.floor(last.timestamp/86400000);
     }
     for (let i = 0; i < messages.length; i += PAGE) {
       signal.throwIfAborted();
       const rows = messages.slice(i, i + PAGE).map(message => ({ ...message, conversationId }));
       await db.messages.bulkAdd(rows);
-      const packed = packPage(buildPage(rows));
-      if (packed) await db.searchPages.add({conversationId,start:i,packed});
+      if (!merge) {
+        const packed = packPage(buildPage(rows));
+        if (packed) await db.searchPages.add({conversationId,start:i,packed});
+      }
       progress(sizeWeight + Math.floor((i + rows.length) * (100-sizeWeight) / messages.length), "Saving messages");
     }
     signal.throwIfAborted();
-    await db.conversations.add({ ...change.save, summary:{ ...summary, report:report(inventory) } });
+    const prior=previous?.summary;
+    if (prior) {
+      summary.count=start+messages.length;
+      summary.start=prior.start;
+      summary.end=prior.end;
+      summary.unknown=prior.unknown;
+      summary.system=prior.system;
+      const names=new Set(prior.participants);
+      for (const m of messages) {
+        if (m.sender) names.add(m.sender);
+        if (m.type==="system") summary.system++;
+        if (m.type==="unknown") summary.unknown++;
+        if (m.timestamp!==null) {
+          summary.start=Math.min(summary.start ?? Infinity,m.timestamp);
+          summary.end=Math.max(summary.end ?? -Infinity,m.timestamp);
+        }
+      }
+      summary.participants=[...names];
+      summary.warnings=[...new Set([...prior.warnings,...summary.warnings,"Imports are appended in source order. Dates can go backwards."])];
+    }
+    const assets=[...old,...appended];
+    const combined=report({...inventory,assets,fileBytes:assets.reduce((n,a)=>n+a.size,0)});
+    const saved={...change.save,updatedAt:Date.now(),imports:[...(previous?.imports ?? []),...(source?[source]:[])],
+      summary:{...summary,report:combined}};
+    if (previous) await db.conversations.put(saved);
+    else await db.conversations.add(saved);
     signal.throwIfAborted();
     return conversationId;
   });

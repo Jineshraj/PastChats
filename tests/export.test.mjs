@@ -53,6 +53,8 @@ test("workspace is noindex and service worker precaches only local files", {skip
   await pending;
   assert.ok(files.has("/app/import-worker.js"));
   assert.ok(files.has("/app/search-worker.js"));
+  assert.ok(files.has("/app/backup-worker.js"));
+  assert.doesNotMatch(files.get("/app/backup-worker.js").toString(), /\b(?:importScripts|fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/);
   assert.doesNotMatch(files.get("/app/search-worker.js").toString(), /\b(?:importScripts|fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/);
   assert.doesNotMatch(files.get("/app/import-worker.js").toString(), /\b(?:importScripts|fetch|sendBeacon|XMLHttpRequest|WebSocket)\s*\(/);
   for (const url of [origin + "/app/chat.txt", "https://external.invalid/example"]) {

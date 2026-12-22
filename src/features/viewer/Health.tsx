@@ -2,9 +2,10 @@ import { useRef } from "react";
 import { ClipboardCheck, X } from "lucide-react";
 import { bytes } from "@/core/archive";
 import type { ImportSummary } from "@/core/import";
+import type { ImportRecord } from "@/core/library";
 import { displayDate } from "@/core/parsers/whatsapp";
 
-export function Health({summary:s}:{summary:ImportSummary}) {
+export function Health({summary:s,imports}:{summary:ImportSummary;imports?:ImportRecord[]}) {
   const ref = useRef<HTMLDialogElement>(null);
   const r = s.report;
   return <>
@@ -34,6 +35,11 @@ export function Health({summary:s}:{summary:ImportSummary}) {
       </dl>
       <p>{r ? "Preview support updates when a file is opened. Keep the original export as a backup." : "This earlier import has no attachment index. Reimport the original file to build galleries."}</p>
       {s.warnings.map(w=><p key={w}>{w}</p>)}
+      {!!imports?.length && <details className="mt-3">
+        <summary>Import history · {imports.length}</summary>
+        {imports.map((r,i)=><p key={i}><strong>{r.file}</strong> · {bytes(r.bytes)} · {new Date(r.at).toLocaleString()}<br/>
+          {r.transcript && <>{r.transcript} · </>}{r.order} · {r.received-r.skipped} added · {r.skipped} skipped · {r.recovered} files recovered</p>)}
+      </details>}
     </dialog>
   </>;
 }

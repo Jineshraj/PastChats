@@ -11,7 +11,7 @@
 
 ## Assumptions and limits
 
-- The transcript must be UTF-8 TXT. [ZIP imports](zip-import.md) use this same parser. New standalone TXT imports index links and mark recognized attachment references as missing. A second import creates another conversation. Deduplication, backup and merging remain deferred.
+- The transcript must be UTF-8 TXT. [ZIP imports](zip-import.md) use this same parser. New standalone TXT imports index links and mark recognized attachment references as missing. A second import creates another conversation by default. Choose an existing conversation to [review a merge](backup.md).
 - Numeric dates support slash, dot or hyphen separators. Clocks support 24-hour time, AM/PM and optional seconds. Two-digit years map to 2000–2099. The parser accepts ASCII, Arabic-Indic, Eastern Arabic-Indic, Devanagari and Malayalam digits. Localized month names and non-English AM/PM markers may be unrecognized.
 - Timestamps are treated as wall-clock times. UTC component arithmetic avoids browser timezone shifts and does not imply the phone was in UTC. No timezone is inferred. Original order is retained even when timestamps go backwards.
 - The parser uses the first colon followed by whitespace or end of line as the sender separator. Timestamped lines without a sender are treated as system notifications. Colons in names or notifications, identical display names, and pasted transcript headers inside messages can cause misclassification. Raw content remains recoverable.

@@ -36,6 +36,7 @@ next-env.d.ts
 *.map
 public/app/import-worker.js
 public/app/search-worker.js
+public/app/backup-worker.js
 *.heapsnapshot
 .DS_Store
 Thumbs.db

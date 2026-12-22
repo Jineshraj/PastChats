@@ -11,11 +11,16 @@ interface Entry {
 }
 export type Folder = Entry & { kind: "platform" | "folder" };
 export type Conversation = Entry & {
+  imports?: ImportRecord[];
   kind: "conversation";
   favorite: boolean;
   lastOpenedAt: number;
   summary?: ImportSummary;
   perspective?: string;
+};
+export type ImportRecord = {
+  file:string; bytes:number; at:number; order:string; transcript?:string;
+  start:number; received:number; skipped:number; recovered:number;
 };
 export type Item = Folder | Conversation;
 export type Action =

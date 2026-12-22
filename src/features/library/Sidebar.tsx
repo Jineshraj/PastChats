@@ -1,11 +1,12 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { Bookmark, Search } from "lucide-react";
+import { Bookmark, Search, HardDrive } from "lucide-react";
 import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, FolderPlus, Home, Lock, MessageSquare, MessageSquarePlus, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
 import { type Conversation, type Item } from "@/core/library";
 import { type Dialog } from "./EntryDialog";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
+  backup:()=>void;
   find: (mode:"bookmarks"|"search")=>void;
   bookmarkCount: number;
   items: Item[];
@@ -21,7 +22,7 @@ type Props = {
   changeTheme: (theme: Theme) => void;
 };
 
-export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat, find, bookmarkCount }: Props) {
+export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
   useEffect(() => {
     setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
@@ -76,6 +77,7 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, show, 
       </button>
       {byParent.get("root")?.map(i => row(i))}
     </nav>
+    <button className="tree-row mx-2 mb-1" onClick={backup}><HardDrive/>Backup &amp; storage</button>
     <div className="rail-footer flex items-center gap-2">
       <Lock/>Local storage
       <a href="/" title="PastChats home" className="ml-auto"><Home/></a>

@@ -8,7 +8,7 @@ const limits = { entries: 10000, directory: 8*MiB, transcript: 32*MiB, file: 128
 const unsafe = () => new ArchiveError("ZIP exceeds safety limits or has an invalid directory. Choose a smaller standard WhatsApp export.");
 
 // Bound metadata before zip.js allocates the central directory. Reject multipart and ZIP64.
-async function preflight(file: Blob) {
+export async function preflight(file: Blob) {
   if (file.size > limits.total || file.size < 22) throw unsafe();
   const tail = new DataView(await file.slice(-65557).arrayBuffer());
   for (let p = tail.byteLength - 22; p >= 0; p--) {
@@ -22,7 +22,7 @@ async function preflight(file: Blob) {
   throw new ArchiveError("Could not read the ZIP directory. The archive may be truncated.");
 }
 
-async function extract(entry: FileEntry, signal: AbortSignal, onBytes?: (n: number) => void) {
+export async function extract(entry: FileEntry, signal: AbortSignal, onBytes?: (n: number) => void) {
   const parts: BlobPart[] = [];
   let size = 0;
   const stream = new WritableStream<Uint8Array>({

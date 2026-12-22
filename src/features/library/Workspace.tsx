@@ -13,6 +13,8 @@ import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Upload } from "lucide-react";
 import { ImportDialog } from "../import/ImportDialog";
 import Timeline from "../viewer/Timeline";
+import { BackupDialog } from "../backup/BackupDialog";
+import { HardDrive } from "lucide-react";
 
 const initial = { theme: "system" as Theme, width: 264, collapsed: false };
 const clamp = (width: number) => Math.min(420, Math.max(224, width));
@@ -22,6 +24,8 @@ export default function Workspace() {
   const [active, setActive] = useState("root");
   const [dialog, setDialog] = useState<Dialog>();
   const [importing, setImporting] = useState(false);
+  const [backup,setBackup]=useState(false);
+  const openBackup=()=>{setMobile(false); closeFinder(); setBackup(true);};
   const openImport = () => { setMobile(false); setImporting(true); };
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
@@ -32,7 +36,7 @@ export default function Workspace() {
   const [finder,setFinder] = useState<{mode:FinderMode; scope:string; session:number}>();
   const session = useRef(0);
   const [target,setTarget] = useState<Target>();
-  const libraryKey = items?.filter(i=>i.kind==="conversation").map(i=>i.id).sort().join(",") ?? "";
+  const libraryKey = items?.map(i=>i.kind==="conversation"?i.id+":"+i.imports?.length:"").sort().join(",") ?? "";
   const worker = useSearchWorker(libraryKey);
 
   function closeFinder() {
@@ -184,7 +188,7 @@ export default function Workspace() {
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
     <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
-      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport}
+      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport} backup={openBackup}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
       show={action => {
@@ -220,7 +224,7 @@ export default function Workspace() {
           setActive(hit.id);
           setTarget(hit);
         }}/>}
-      {conversation?.summary ? <Timeline key={conversation.id} conversation={conversation} summary={conversation.summary}
+      {conversation?.summary ? <Timeline key={conversation.id+":"+conversation.imports?.length} conversation={conversation} summary={conversation.summary}
         marks={marks.get(conversation.id)} target={target} jump={()=>find("jump",conversation.id)}/> :
       <div className="grow overflow-auto p-5 sm:p-8" key={active}>
         <div className="max-w-4xl mx-auto">
@@ -237,7 +241,7 @@ export default function Workspace() {
           </div>
           {conversation ? <div className="empty-chat">
             <MessageSquare/><h2>No messages yet</h2>
-            <p>This is an empty library entry. Importing a WhatsApp export creates a separate conversation.</p>
+            <p>{conversation.platform==="whatsapp"?"Use Import chat and choose this conversation under Import into.":"This is an empty library entry."}</p>
           </div> : <>
             {table(children, current ? "Contents" : "Platforms")}
             {!current && table(recent, "Recent archives")}
@@ -245,10 +249,13 @@ export default function Workspace() {
           <div className="notice flex items-start gap-2">
             <LockKeyhole/><p>Stored in this browser only. Clearing site data or running low on space can erase your library. Keep a separate backup of your exports.</p>
           </div>
+          <button className="btn mt-3" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
           {!current && <p className="preview flex items-center gap-2"><Archive/>Import WhatsApp TXT and ZIP exports from Android and iPhone. <a href="/guides/whatsapp/">Export guide</a></p>}
         </div>
       </div>}
     </main>
+    {backup && <BackupDialog items={items} initial={current?.id ?? "root"} close={()=>setBackup(false)}
+      bookmarks={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}/>}
     {importing && <ImportDialog items={items} destination={parentId} close={() => setImporting(false)}
       done={id => { setImporting(false); navigate(id); }}/>}
     {dialog && <EntryDialog dialog={dialog} items={items} close={() => setDialog(undefined)}
