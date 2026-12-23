@@ -16,8 +16,10 @@ export function Publication({ children }: { children: React.ReactNode }) {
     <main>{children}</main>
     <footer id="privacy" className="flex items-start gap-3">
       <LockKeyhole size={18} className="shrink-0 mt-0.5"/>
-      <div><strong>Private on this device</strong>
-        <p>Clearing browser data or running low on storage can erase your library. Keep independent copies of your exports. PastChats backups are unencrypted, so store them privately.</p>
+      <div><strong>How PastChats handles your data</strong>
+        <p>PastChats stores chats in this browser profile and searches them locally. The host receives ordinary page and update requests, including your IP address. PastChats does not send it your chats or searches.</p>
+        <p>Anyone with access to this profile may be able to read your library. Clearing site data or running low on storage can erase it. Keep separate copies. Backups are unencrypted.</p>
+        <p>Copying, sharing or saving files can put data in other apps or synced storage. Guide links open external sites.</p>
       </div>
     </footer>
   </div>;

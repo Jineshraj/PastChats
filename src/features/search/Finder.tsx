@@ -182,7 +182,7 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
           <button className="accent" onClick={()=>change({...emptyFilters,query})}>Clear filters</button>
         </div>}
         <div className="find-pages">
-          <span role="status">{status || "Enter text or choose a filter. Search stays on this device."}</span>
+          <span role="status">{status || "Enter text or choose a filter. PastChats searches this browser’s library locally."}</span>
           {total>size && <>
             <button title="Previous page" disabled={!offset} onClick={()=>setPosition(offset-size)}><ChevronLeft/></button>
             <span>{offset/size+1} / {Math.ceil(total/size)}</span>

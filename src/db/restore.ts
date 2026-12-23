@@ -3,7 +3,7 @@ import { BlobReader, ZipReader, type FileEntry } from "@zip.js/zip.js/lib/zip-co
 import { db } from "./library.ts";
 import { extract, preflight } from "../core/zip.ts";
 import { ArchiveError, checkHeader, report, storageCheck, type ArchiveMessage, type Asset } from "../core/archive.ts";
-import { CHUNK, ROWS, MAX_JSON, check, checkManifest, checkRow, checkAsset, stored, sha256,
+import { BACKUP_BYTES, BACKUP_MEMBERS, CHUNK, ROWS, MAX_JSON, check, checkManifest, checkRow, checkAsset, stored, sha256,
   type Manifest, type Progress, type Summary } from "../core/backup.ts";
 import { platformIds } from "../core/platforms.ts";
 
@@ -14,7 +14,7 @@ async function parse(blob:Blob) {
   });
 }
 async function open(file:Blob,signal:AbortSignal) {
-  const count=await preflight(file);
+  const count=await preflight(file,{bytes:BACKUP_BYTES,entries:BACKUP_MEMBERS});
   const zip=new ZipReader(new BlobReader(file),{useWebWorkers:false,strictness:"strict",filenameValidation:"strict",
     checkLocalDirectory:true,checkLocalFilename:true,checkOverlappingEntry:true,maxAppendedDataSize:0});
   try {

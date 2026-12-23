@@ -267,7 +267,7 @@ export default function Workspace() {
             {!current && table(recent, "Recent archives")}
           </>}
           <div className="notice flex items-start gap-2">
-            <LockKeyhole/><p>Stored in this browser only. Clearing site data or running low on space can erase your library. Keep independent copies. Backups are unencrypted.</p>
+            <LockKeyhole/><p>Anyone using this browser profile may be able to read your chats. Clearing site data or running low on space can erase your library. Keep separate copies. Backups are unencrypted.</p>
           </div>
           <button className="btn mt-3" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
           {!current && <p className="preview flex items-center gap-2"><Archive/>Import WhatsApp TXT and ZIP exports from Android and iPhone. <a href="/guides/whatsapp/">Export guide</a></p>}

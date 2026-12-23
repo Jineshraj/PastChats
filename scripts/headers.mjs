@@ -11,11 +11,13 @@ export function policyFor(html) {
   return "default-src 'self'; script-src 'self' "+[...hashes].join(" ")+"; style-src 'self' 'unsafe-inline'; connect-src 'none'; worker-src 'self'; img-src 'self' blob:; media-src blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'";
 }
 
-export function rules(policy) {
-  const page={"Content-Security-Policy":policy+"; frame-ancestors 'none'","Cache-Control":"no-cache","X-Robots-Tag":"noindex"};
+export function rules(policy,staging=false) {
+  const page={"Content-Security-Policy":policy+"; frame-ancestors 'none'","Cache-Control":"no-cache",
+    ...(!staging && {"X-Robots-Tag":"noindex"})};
   const worker={"Content-Security-Policy":"default-src 'none'; connect-src 'none'","Cache-Control":"no-cache"};
   return {
-    "/*":{"X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer",
+    "/*":{...(staging && {"X-Robots-Tag":"noindex, nofollow, noarchive"}),
+      "X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer",
       "Permissions-Policy":"camera=(), microphone=(), geolocation=()"},
     "/app":page, "/app/":page, "/app/index.html":page,
     "/app/sw.js":{"Content-Security-Policy":"default-src 'self'; connect-src 'self'","Cache-Control":"no-cache"},
@@ -24,8 +26,8 @@ export function rules(policy) {
     "/_next/static/*":{"Cache-Control":"public, max-age=31536000, immutable"}
   };
 }
-export function pagesHeaders(policy) {
-  return Object.entries(rules(policy)).map(([path,headers])=>[path,...Object.entries(headers).map(([key,value])=>{
+export function pagesHeaders(policy,staging=false) {
+  return Object.entries(rules(policy,staging)).map(([path,headers])=>[path,...Object.entries(headers).map(([key,value])=>{
     const line="  "+key+": "+value;
     if (line.length>2000) throw Error("Cloudflare Pages header line too long.");
     return line;

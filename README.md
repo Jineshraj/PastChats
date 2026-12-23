@@ -36,11 +36,11 @@ See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs
 
 For Cloudflare Pages, set `SITE_URL` to the final HTTPS origin and use `npm run build:pages`. The build prepares `out/` with the workers, offline shell and matching security headers. Local `npm run build` defaults to `http://localhost:3000` for metadata. See [Pages setup and release checks](docs/cloudflare-pages.md). No public deployment has been made.
 
-## Release boundary
+## v0.1.0 beta
 
-Milestone 6 covers production readiness. See the [release report](docs/release-readiness.md) for browser results, memory measurements, known issues and outstanding release checks. WhatsApp TXT and ZIP imports are supported. Telegram, Messenger, JSON and HTML imports are unavailable. The guides explain how to keep those exports independently.
+See the [beta notes and privacy review](docs/beta.md), [physical Android and iPhone checklist](docs/physical-device-checklist.md), [staging procedure](docs/cloudflare-pages.md) and [Milestone 6 baseline](docs/release-readiness.md). WhatsApp TXT and ZIP imports are supported. Telegram, Messenger, JSON and HTML imports are unavailable. The guides explain how to keep those exports independently.
 
-**Browser storage is disposable.** Clearing site data, eviction or changing browser profiles can remove access. Keep original files separately. Portable backups are unencrypted and can contain all messages and media. Large imports can exceed the backup format's limits.
+**Browser storage is disposable.** Clearing site data, eviction or changing browser profiles can remove access. Keep originals separately. Portable backups are unencrypted and can contain all messages and media. Each new import and merge checks capacity for one conversation. Back up larger libraries in smaller scopes. See [format limits](docs/backup.md) for older chats and device constraints.
 
 The original HTML design reference contains embedded images and stays local. It is excluded from Git and the static output. The export test verifies its SHA-256 when present. A fresh checkout works without it.
 

@@ -44,8 +44,6 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       parsed = zip ?? await parseWhatsApp(data.file, data.order, progress,messageLimit);
       const assets = matchAssets(parsed.messages,zip?.assets ?? [],zip?.transcript);
       const fileBytes = zip?.assets.reduce((sum, a) => sum + a.size,0) ?? 0;
-      if (fileBytes>=900*1024**2 || (zip?.assets.length ?? 0)>=9000)
-        parsed.preview.warnings.push("This chat may exceed the 1 GiB or 10,000-entry backup limit. Keep the original export.");
       const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*4 +
         512 * parsed.messages.length + assets.length*2048 + 1024*1024);
       inventory = { transcript:zip?.transcript, assets, fileBytes, estimated, available:storageCheck(estimated,await estimate()) };

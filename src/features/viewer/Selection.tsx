@@ -38,7 +38,7 @@ export function Selection({ selected, clear }:{selected:Map<number,Selected>; cl
         <label><input type="checkbox" checked={times} onChange={e=>setTimes(e.target.checked)}/>Timestamp</label>
       </div>
       <textarea readOnly spellCheck={false} aria-label="Selected text" dir="auto" value={text} onFocus={e=>e.target.select()}/>
-      <p role="status">{status || "If native sharing is unavailable, Share copies this text to the clipboard."}</p>
+      <p role="status">{status || "If device sharing is unavailable, Share copies the text to your clipboard. Other apps or synced devices may read it."}</p>
       <div className="flex justify-end gap-2">
         <button className="btn" disabled={busy} onClick={()=>send(false)}><Copy/>Copy</button>
         <button className="btn primary" disabled={busy} onClick={()=>send(true)}><Share2/>Share text</button>

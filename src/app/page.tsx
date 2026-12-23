@@ -9,7 +9,7 @@ export default function Home() {
     <section className="hero grid md:grid-cols-[1.12fr_1fr] items-center">
       <div>
         <h1>A private library<br/>for <em>your chats.</em></h1>
-        <p>Read, search and back up WhatsApp exports right in your browser. Your conversations stay on this device. No account or uploads.</p>
+        <p>Read, search and back up WhatsApp exports in your browser. PastChats processes your chats locally without uploading them. No account required.</p>
         <div className="flex gap-6 items-center flex-wrap">
           <a className="btn primary" href="/app/">Open library <ArrowRight size={17}/></a>
           <a className="inline-flex items-center gap-2" href="/guides/"><BookOpen size={17}/>Export guides</a>

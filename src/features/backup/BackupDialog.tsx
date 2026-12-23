@@ -111,7 +111,8 @@ export function BackupDialog({items,initial,bookmarks,close}:Props) {
             <option value="root">Full library</option>
             {items.map(item=><option key={item.id} value={item.id}>{pathTo(items,item).map(i=>i.name).join(" / ")} · {item.kind==="conversation"?"Chat":"Folder"}</option>)}
           </select></label>
-          <p>Includes parent folders, original messages, saved files, bookmarks and import history. This ZIP is unencrypted. Keep it private. Limit per backup is 1 GiB including ZIP overhead and 10,000 entries.</p>
+          <p>Includes parent folders, original messages, saved files, bookmarks and import history. This ZIP is unencrypted. Keep it private.</p>
+          <p>Up to 2 GiB and 32,768 entries per backup, including metadata. For larger libraries, save individual chats. Large downloads may need extra memory and disk space.</p>
           {"showSaveFilePicker" in window && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
           <button className="btn primary" onClick={create}><Download/>Create backup</button>
         </section>

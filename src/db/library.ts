@@ -4,7 +4,9 @@ import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
 import { ArchiveError, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
 import { overlapMatcher, recoverable, type MergePlan } from "../core/merge.ts";
-import { initialFolders, planChange, type Action, type Conversation, type Folder, type Item, type ImportRecord } from "../core/library.ts";
+import { initialFolders, pathTo, planChange, type Action, type Conversation, type Folder, type Item, type ImportRecord } from "../core/library.ts";
+import { ROWS } from "../core/backup.ts";
+import { portableBudget } from "../core/portability.ts";
 
 class ArchiveDB extends Dexie {
   bookmarks!: Table<{ conversationId: string; sequence: number }, [string, number]>;
@@ -243,16 +245,6 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       if (messages[0].timestamp!==null && last?.timestamp!=null)
         messages[0].startsDay=Math.floor(messages[0].timestamp/86400000)!==Math.floor(last.timestamp/86400000);
     }
-    for (let i = 0; i < messages.length; i += PAGE) {
-      signal.throwIfAborted();
-      const rows = messages.slice(i, i + PAGE).map(message => ({ ...message, conversationId }));
-      await db.messages.bulkAdd(rows);
-      if (!merge) {
-        const packed = packPage(buildPage(rows));
-        if (packed) await db.searchPages.add({conversationId,start:i,packed});
-      }
-      progress(sizeWeight + Math.floor((i + rows.length) * (100-sizeWeight) / messages.length), "Saving messages");
-    }
     signal.throwIfAborted();
     const prior=previous?.summary;
     if (prior) {
@@ -278,6 +270,29 @@ export async function saveImport(name: string, parentId: string, preview: Previe
     const combined=report({...inventory,assets,fileBytes:assets.reduce((n,a)=>n+a.size,0)});
     const saved={...change.save,updatedAt:Date.now(),imports:[...(previous?.imports ?? []),...(source?[source]:[])],
       summary:{...summary,report:combined}};
+    // Check the actual post-recovery layout inside the same transaction.
+    // A merge can complete a partially filled page from the previous import.
+    const folders=pathTo(await db.folders.toArray(),parent).filter((f):f is Folder=>f.kind==="folder");
+    const reserve=portableBudget(saved,folders,assets);
+    for (let i=0;i<summary.count;i+=ROWS) {
+      signal.throwIfAborted();
+      progress(sizeWeight,"Checking backup capacity");
+      const end=Math.min(summary.count,i+ROWS);
+      const page:ArchiveMessage[]=i<start ? await messageRange(conversationId,i,Math.min(start,end)) : [];
+      if (end>start) page.push(...messages.slice(Math.max(i-start,0),end-start));
+      if (page.length!==end-i) throw new ArchiveError("Some existing messages are unavailable. Merge cancelled.");
+      reserve(page);
+    }
+    for (let i = 0; i < messages.length; i += PAGE) {
+      signal.throwIfAborted();
+      const rows = messages.slice(i, i + PAGE).map(message => ({ ...message, conversationId }));
+      await db.messages.bulkAdd(rows);
+      if (!merge) {
+        const packed = packPage(buildPage(rows));
+        if (packed) await db.searchPages.add({conversationId,start:i,packed});
+      }
+      progress(sizeWeight + Math.floor((i + rows.length) * (100-sizeWeight) / messages.length), "Saving messages");
+    }
     if (previous) await db.conversations.put(saved);
     else await db.conversations.add(saved);
     signal.throwIfAborted();

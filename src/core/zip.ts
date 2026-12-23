@@ -9,15 +9,17 @@ const limits = { entries: 10000, directory: 8*MiB, transcript: transcriptLimit, 
 const unsafe = () => new ArchiveError("ZIP exceeds safety limits or has an invalid directory. Choose a smaller standard WhatsApp export.");
 
 // Bound metadata before zip.js allocates the central directory. Reject multipart and ZIP64.
-export async function preflight(file: Blob) {
-  if (file.size > limits.total) throw new ArchiveError("ZIP exceeds the 1 GiB limit. Choose a smaller archive.");
+export async function preflight(file: Blob, bounds?:{bytes:number; entries:number}) {
+  if (file.size > (bounds?.bytes ?? limits.total)) throw new ArchiveError(bounds
+    ? "Backup exceeds 2 GiB. Choose a smaller PastChats backup."
+    : "ZIP exceeds the 1 GiB limit. Choose a smaller archive.");
   if (file.size < 22) throw unsafe();
   const tail = new DataView(await file.slice(-65557).arrayBuffer());
   for (let p = tail.byteLength - 22; p >= 0; p--) {
     if (tail.getUint32(p,true) !== 0x06054b50 || p + 22 + tail.getUint16(p+20,true) !== tail.byteLength) continue;
     const count = tail.getUint16(p+10,true);
     const size = tail.getUint32(p+12,true);
-    if (tail.getUint32(p+4,true) || count > limits.entries || size > limits.directory ||
+    if (tail.getUint32(p+4,true) || count > (bounds?.entries ?? limits.entries) || size > limits.directory ||
         count !== tail.getUint16(p+8,true) || tail.getUint32(p+16,true) + size !== file.size - tail.byteLength + p) throw unsafe();
     return count;
   }

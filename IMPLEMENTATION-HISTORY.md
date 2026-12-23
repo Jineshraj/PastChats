@@ -1008,3 +1008,33 @@ The starting point was the approved Milestone 5 commit `c4d39f9`. The local and 
 **Fix.** A build step targets those eight explicit routes and removes their scripts and script preloads. It checks for the main heading and unexpected hidden markup. The workspace retains its runtime. The same measurement fell to 235,731 bytes. Tests check distinct metadata, canonical URLs, internal links and sitemap coverage. Any future interactive publication component must revisit this build step.
 
 **Release boundary.** The production build now requires an HTTPS site origin, bundles workers and generates the static host rules. The test build used a reserved example origin so that no production domain was assumed. The [Cloudflare Pages notes](docs/cloudflare-pages.md) cover host checks and rollback. No public preview or production deployment was made.
+
+## v0.1.0 beta preparation
+
+The approved Milestone 6 baseline was committed and pushed as `bbf5230`. The beta changes described here came afterwards. The [beta report](docs/beta.md) records their scope and the [phone checklist](docs/physical-device-checklist.md) separates physical device work from browser emulation.
+
+### A successful import could produce a backup the old reader would reject
+
+**Failure mechanism.** The input and output were both ZIPs with the same size and entry limits but different contents. One near-limit source contained 16 binary files. PastChats splits the originals into 4 MiB chunks inside a backup and adds JSON pages and a catalog of hashes. The original ZIP occupied 1,073,740,166 bytes. Saving the same records in the backup layout needed 1,073,814,061 bytes. The old limit fell between those sizes. Large entry counts and incremental imports could produce the same failure even when each individual input passed the initial checks.
+
+**Options considered.** A set of separate files would introduce an incomplete-set failure case, require a way to distinguish mismatched parts and complicate phone downloads. Lowering the WhatsApp limit would still miss later merges. Increasing the backup writer limit alone would leave the reader unable to open the result. We kept one portable ZIP and changed both sides of its stored-only path.
+
+**Fix.** The backup reader and writer share a 2 GiB and 32,768-member ceiling. The compressed WhatsApp path keeps its 1 GiB and 10,000-entry checks. Before an import transaction commits, the worker budgets the actual resulting conversation. It accounts for chunk boundaries, the manifest, ancestor folders, the maximum possible bookmarks, message and asset pages, later changes to preview status and ZIP headers. It uses the same page serializers as the writer. It compares against JSON member limits as well as the total size. The planner never loads the previous media binaries to count them.
+
+**A merge-specific detail.** A conversation with 511 rows occupies a partial 512-row backup page. Adding two more rows fills that existing page and starts a second one. Budgeting the incoming transcript in isolation would miss the combined page size. The worker reads the old rows in page order and appends the correct slice of new rows for each check. It uses the state after overlap choices and attachment recovery. If any check fails, the transaction rolls back its pending attachment writes, search index changes and metadata updates together. Tests cover a page crossing, bookmark retention and cancellation of an over-budget merge.
+
+**Browser reproduction.** The first near-limit run reached a verified backup. A test assertion expected the file count beside the message count, but the actual dialog included a bookmark count and displayed files on the next line. The assertion was corrected to check the real summary. The complete repeat run imported, exported, verified and restored a second copy. Export took 19.053 seconds, verification 11.628 seconds and restore 23.688 seconds. The largest sampled process-tree resident total was 1,765.5 MiB. The pre-import guidance now distinguishes disk limits from memory use and suggests a smaller export without media on constrained devices.
+
+**Remaining limits.** A full library can exceed the size of any single backup. Use smaller scopes. Pre-beta conversations that already exceed the new limits need their original exports. The guard cannot reserve physical disk space, prevent browser eviction or ensure a device can complete a download. The beta retains the original ZIP layout, although older builds may reject the new larger files.
+
+### Privacy wording needed to account for the browser and operating system
+
+**Problem.** A claim that conversations always stay on one device overlooked intentional sharing, clipboard synchronization and downloads into synced folders. Users could also interpret the word private as a separate lock on their local profile. Loading the application and receiving updates necessarily involve requests to the host.
+
+**Correction.** The public text now describes local processing and distinguishes the host's page requests from chat data. It explains that anyone with profile access may see the library, exported files are unencrypted and clipboard or share destinations can move data. The workspace and sharing dialog carry corresponding guidance. The browser checks monitored application requests during import, search, bookmarks and offline use. They cannot observe every browser extension or operating system service.
+
+### A preview URL was not sufficient for private testing
+
+**Problem.** Cloudflare Pages previews can be accessible to anyone with the URL. A robots directive only directs crawlers. A new preview hostname also creates a different browser storage origin, which would invalidate an update test.
+
+**Fix.** The staging build makes a fresh local copy with its own Wrangler settings, global indexing restrictions, a disallowing robots file and no sitemap. The normal production export remains separate. Loopback tests confirmed that the staging workspace still loaded offline and persisted a bookmark in Chrome, Firefox and Edge. The hosting procedure requires an explicitly protected preview and stable branch alias for future tests. No Cloudflare project, access policy or public preview was created.

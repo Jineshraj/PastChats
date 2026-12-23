@@ -125,7 +125,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
         <label className="file-picker">
           {file ? <FileText/> : <Upload/>}
           <strong>{file?.name ?? "Choose a WhatsApp TXT or ZIP file"}</strong>
-          <p>{file ? "Choose a different file" : "Android or iPhone · With or without media"}</p>
+          <p>{file ? bytes(file.size)+" · Choose a different file" : "Android or iPhone · With or without media"}</p>
           <input aria-label="WhatsApp TXT or ZIP file" type="file" accept=".txt,.zip,text/plain,application/zip" disabled={saving}
             onChange={e => {
               const selected = e.target.files?.[0];
@@ -135,7 +135,11 @@ export function ImportDialog({ items, destination, close, done }: Props) {
               read(selected, "auto");
             }}/>
         </label>
-        {!file && <p>WhatsApp only. UTF-8 TXT up to 32 MiB or ZIP up to 1 GiB. Large archives can exhaust device memory. Telegram, Messenger, JSON and HTML imports are unsupported.</p>}
+        {!file && <p>WhatsApp only. Telegram, Messenger, JSON and HTML imports are unsupported.</p>}
+        {(!file || file.size>=16*1024**2 || error) && <div className="import-summary grid gap-2">
+          <p>ZIP up to 1 GiB both on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages.</p>
+          <p>Memory use can exceed file size. A 1 GiB test used about 1.8 GiB of browser memory on desktop. Phones may run out much sooner. Try exporting without media.</p>
+        </div>}
         {file && <>
           {chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
             setTarget(e.target.value); read(file,order,e.target.value);
@@ -163,6 +167,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
             </>}
             {!!merge.recover && <label className="check"><input type="checkbox" disabled={saving} checked={recover} onChange={e=>setRecover(e.target.checked)}/>Recover up to {merge.recover} missing attachments by unique filename</label>}
             <p>Incoming files are retained even when you skip messages. This can add duplicate media.</p>
+            <p>If the combined chat cannot fit a portable backup, the merge will stop without changing the original. You can import it separately.</p>
           </div>}
           {preview && report && <div className="import-summary">
             {report.transcript && <p><strong>Transcript</strong> · {report.transcript}</p>}

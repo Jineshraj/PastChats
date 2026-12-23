@@ -2,6 +2,31 @@
 
 This repository prepares a static site. No Cloudflare project, DNS record, deployment token or public release was created during Milestone 6. A preview URL can also be public. Wait for approval before connecting a repository that could start automatic builds, uploading files or changing DNS.
 
+## Private v0.1.0 staging candidate
+
+Run these commands from the repository after installing dependencies. They build and serve only on this computer. The reserved test hostname is for local metadata checks.
+
+```powershell
+$env:SITE_URL = "https://beta.pastchats.example"
+$env:NEXT_TELEMETRY_DISABLED = "1"
+npm.cmd run build:staging
+npm.cmd test
+npm.cmd run typecheck
+npm.cmd run preview:staging
+```
+
+Open [the local staging workspace](http://127.0.0.1:3170/app/). Use a disposable profile with synthetic data. `scripts/stage.mjs` makes a fresh ignored `.cache/staging/v0.1.0-<id>/` directory. Its `out/` is the staging artifact. The adjacent Wrangler file is a copy of `wrangler.staging.toml`. Only that artifact should be considered for a private preview. The repository root `out/` is the ordinary export used for comparison. The `latest` file names the most recently completed staging package.
+
+The staging copy removes the public sitemap, disallows crawling and adds a global `X-Robots-Tag: noindex, nofollow, noarchive` without changing the workspace CSP or the offline shell. **These directives do not restrict access.** [Cloudflare previews](https://developers.cloudflare.com/pages/configuration/preview-deployments/) are public by default. Cloudflare Access for preview deployments does not cover the main Pages hostname or custom domains.
+
+### After explicit private staging approval only
+
+1. Create or select a separate Direct Upload project for staging, provisionally named `pastchats-staging`. Confirm its production branch is different from `beta`. Keep production empty. Avoid Git auto-deployments and custom domains. Never publish the test build on the project root.
+2. Before uploading PastChats, enable the project's preview access policy under Settings → General. Allow only assigned testers. Confirm coverage of both immutable preview URLs and the branch alias. If access cannot be configured first, keep the candidate local.
+3. Rebuild with `SITE_URL` set to the actual protected HTTPS branch alias. Inspect the staging copy for unexpected files and run the suite again. Use [Cloudflare's Direct Upload preview procedure](https://developers.cloudflare.com/pages/get-started/direct-upload/) from the generated staging directory, explicitly targeting `--project-name=pastchats-staging --branch=beta` and its `out` directory. Stop if either name or the destination environment differs from the approved settings. The build scripts never invoke a deploy command.
+4. In an unauthenticated fresh profile, confirm both preview URLs challenge or deny access to the home page, workspace, workers and assets. Confirm the project root exposes no app. In an approved profile, verify headers, service worker activation, an offline reload and a later update after Access session renewal. Verify `/sitemap.xml` is absent and no external scripts are injected. Use the stable branch alias throughout [physical device testing](physical-device-checklist.md).
+5. Access authenticates testers at the hosting layer. It has no access-control effect on a previously installed offline copy or exported ZIP. Use synthetic data, tell testers about Access identity processing and remove test-only site data from dedicated profiles on exit. Revoke tester access and retire old previews at the end of the beta.
+
 ## Build locally
 
 Use Node 22 and the lockfile. The following PowerShell example deliberately uses a reserved test origin. Never publish its output.

@@ -16,7 +16,8 @@ const exec={
 const [engine="chrome",mode="smoke",fixture]=process.argv.slice(2);
 const port=mode==="stress"?3144:3143;
 const origin="http://127.0.0.1:"+port;
-const server=spawn(process.execPath,["scripts/preview.mjs"],{env:{...process.env,PORT:String(port)},windowsHide:true,stdio:["ignore","pipe","inherit"]});
+const staging=process.argv.includes("--staging");
+const server=spawn(process.execPath,["scripts/preview.mjs",...(staging?["--staging"]:[])],{env:{...process.env,PORT:String(port)},windowsHide:true,stdio:["ignore","pipe","inherit"]});
 let browser,page;
 const issues=[];
 async function audit(label) {
@@ -48,7 +49,8 @@ async function test() {
   });
   if(mode==="audit") {
     for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/"]) {
-      await page.goto(origin+path);
+      const response=await page.goto(origin+path);
+      if (staging) assert.match(response.headers()["x-robots-tag"],/noindex/);
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
       await page.waitForFunction(()=>performance.getEntriesByName("first-contentful-paint").length>0,{timeout:2500}).catch(()=>{});
       await audit(path);
@@ -73,6 +75,7 @@ async function test() {
     process.stdin.unref();
     console.log("BEGIN",Date.now());
     await click(".rail-actions button");
+    assert.match(await page.$eval(".import-dialog",e=>e.innerText),/1\.8 GiB of browser memory/);
     await (await page.$("input[type=file]")).uploadFile(resolve(fixture));
     await page.waitForSelector(".import-results,.import-dialog [role=alert]",{timeout:120000});
     assert.ok(await page.$(".import-results"));
@@ -83,6 +86,43 @@ async function test() {
     await click(".health-button");
     const health=await page.$eval(".health dl",e=>e.innerText.replace(/\s+/g," "));
     console.log("END",Date.now(),Date.now()-start,health);
+    if (process.argv.includes("--backup")) {
+      assert.match(health,/Original files saved 16 /);
+      await click('.health [title="Close"]');
+      await page.evaluate(()=>{
+        window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("boundary.pastchats.zip",{create:true});
+      });
+      await click(".rail > .tree-row");
+      await click(".backup-dialog .check input");
+      const began=Date.now();
+      await click(".backup-dialog .primary");
+      await page.waitForFunction(()=>document.querySelector(".backup-dialog [role=alert]") ||
+        document.querySelector(".backup-dialog")?.innerText.includes("Backup saved to disk."),{timeout:240000});
+      assert.equal(await page.$(".backup-dialog [role=alert]"),null);
+      const size=await page.evaluate(async()=>{
+        const file=await (await window.showSaveFilePicker()).getFile();
+        const transfer=new DataTransfer();
+        transfer.items.add(file);
+        const input=document.querySelector(".restore-pick input");
+        input.files=transfer.files;
+        input.dispatchEvent(new Event("change",{bubbles:true}));
+        return file.size;
+      });
+      console.log("Backup bytes",size,"export ms",Date.now()-began);
+      assert.ok(size>1024**3 && size<=2*1024**3);
+      const verify=Date.now();
+      await page.waitForSelector(".restore-summary,.backup-dialog [role=alert]",{timeout:240000});
+      assert.match(await page.$eval(".restore-summary",e=>e.innerText),/1 chat · 16 messages · 0 bookmarks\s+16 files/);
+      console.log("Verify ms",Date.now()-verify);
+      const restore=Date.now();
+      await click(".restore-summary .primary");
+      await page.waitForFunction(()=>document.querySelector(".backup-dialog [role=alert]") ||
+        document.querySelector(".backup-dialog")?.innerText.includes("Backup restored."),{timeout:240000});
+      assert.equal(await page.$(".backup-dialog [role=alert]"),null);
+      await page.waitForFunction(()=>document.querySelector(".storage-numbers strong")?.innerText==="2");
+      console.log("Restore ms",Date.now()-restore);
+      assert.deepEqual(issues,[]);
+    }
     return;
   }
   if(engine!=="firefox"){

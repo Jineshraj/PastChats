@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import vm from "node:vm";
+import { pagesHeaders, policyFor } from "../scripts/headers.mjs";
 
 const prototype = "folio_private_chat_archive_manager.html";
 test("reference HTML is excluded from the build and unchanged when present locally", async () => {
@@ -16,6 +17,18 @@ test("reference HTML is excluded from the build and unchanged when present local
 });
 
 const built = existsSync("out/app/sw.js");
+test("staging keeps the workspace policy and excludes every page from indexing", {skip:!built},async()=>{
+  const policy=policyFor(await readFile("out/app/index.html","utf8"));
+  const headers=pagesHeaders(policy,true);
+  assert.match(headers,/^\/\*\n  X-Robots-Tag: noindex, nofollow, noarchive/);
+  assert.equal(headers.match(/X-Robots-Tag:/g)?.length,1);
+  assert.ok(headers.includes(policy+"; frame-ancestors 'none'"));
+  assert.doesNotMatch(pagesHeaders(policy),/noarchive/);
+  const home=await readFile("out/index.html","utf8");
+  assert.match(home,/Backups are unencrypted/);
+  assert.match(home,/including your IP address/);
+  assert.doesNotMatch(home,/Your conversations stay on this device/);
+});
 test("public pages have distinct titles, canonical URLs and sitemap entries", {skip: !built}, async () => {
   const sitemap = await readFile("out/sitemap.xml","utf8");
   const paths = ["/","/guides/",...["whatsapp","telegram","messenger"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];

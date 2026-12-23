@@ -9,8 +9,9 @@ import { exportBackup } from "../src/db/backup.ts";
 import { verifyBackup } from "../src/db/restore.ts";
 import { openZip } from "../src/core/zip.ts";
 import { parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
-import { matchAssets } from "../src/core/archive.ts";
-import { CHUNK, sha256 } from "../src/core/backup.ts";
+import { assetFor, matchAssets } from "../src/core/archive.ts";
+import { BACKUP_BYTES, BACKUP_MEMBERS, CHUNK, MAX_JSON, sha256 } from "../src/core/backup.ts";
+import { portableBudget } from "../src/core/portability.ts";
 import { recoverable, overlapMatcher } from "../src/core/merge.ts";
 
 const signal=new AbortController().signal;
@@ -32,6 +33,44 @@ async function prepare(blob,zip,target) {
 const fixture=async name=>new Blob([await readFile("tests/fixtures/"+name+".zip")]);
 const folder=async (name,parentId)=>(await applyAction({type:"create",kind:"folder",name,parentId})).id;
 const counts=()=>Promise.all(db.tables.map(t=>t.count()));
+
+test("single-chat budget covers chunking and more than 10,000 members without relaxing import limits",async()=>{
+  const id=await (await prepare(transcript(["capacity"]))).save();
+  const chat=await db.conversations.get(id);
+  const files=(n,size)=>Array.from({length:n},(_,i)=>assetFor(i+".bin",i,size));
+  assert.doesNotThrow(()=>portableBudget(chat,[],files(8,128*1024**2)));
+  assert.doesNotThrow(()=>portableBudget(chat,[],files(9999,1)));
+  assert.throws(()=>portableBudget(chat,[],files(BACKUP_MEMBERS,1)),/entry limit/);
+  assert.throws(()=>portableBudget(chat,[],files(16,128*1024**2)),/2 GiB size limit/);
+  const reserve=portableBudget(chat,[],[]);
+  assert.throws(()=>reserve([{text:"x".repeat(MAX_JSON)}]),/record page/);
+  await assert.rejects(verifyBackup({size:BACKUP_BYTES+1,slice(){throw Error("Unexpected read");}},signal,noop),/2 GiB/);
+});
+
+test("a merge over budget rolls back all pending writes and preserves the old chat",async()=>{
+  const id=await (await prepare(transcript(["original"]))).save();
+  await setBookmark(id,0,true);
+  // Stand in for legacy media with metadata only. The budget must not need the binaries.
+  await db.assets.bulkAdd(Array.from({length:16},(_,i)=>({
+    ...assetFor(i+".bin",i,128*1024**2),conversationId:id,
+  })));
+  const before=await counts(), original=await db.conversations.get(id);
+  const merge=await prepare(await fixture("Android"),true,id);
+  await assert.rejects(merge.save(),/portable backup 2 GiB/);
+  assert.deepEqual(await counts(),before);
+  assert.deepEqual(await db.conversations.get(id),original);
+  assert.equal((await loadMessages(id,0,2))[0].text,"original");
+  assert.ok(await db.bookmarks.get([id,0]));
+  await applyAction({type:"delete",id,count:1});
+});
+
+test("capacity checks include the old tail of a partially filled page",async()=>{
+  const id=await (await prepare(transcript(Array.from({length:511},()=> "before")))).save();
+  await (await prepare(transcript(["🌻","after"]),false,id)).save();
+  const backup=await exportBackup(id,signal,noop);
+  const verified=await verifyBackup(backup,signal,noop);
+  assert.equal(verified.summary.messages,513);
+});
 
 test("conservative alignment preserves multiplicity and requires explicit skipping",async ()=>{
   const first=await prepare(transcript(["A","yes","yes"]));

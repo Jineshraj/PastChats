@@ -2,10 +2,10 @@ import { BlobReader, ZipWriter } from "@zip.js/zip.js/lib/zip-core.js";
 import { db, originalFile } from "./library.ts";
 import { ArchiveError } from "../core/archive.ts";
 import { subtree, pathTo, type Folder, type Conversation } from "../core/library.ts";
-import { CHUNK, ROWS, MAX_JSON, check, checkManifest, sha256, stored, type Manifest, type Progress } from "../core/backup.ts";
+import { BACKUP_BYTES, BACKUP_MEMBERS, CHUNK, ROWS, MAX_JSON, check, checkManifest, sha256, stored,
+  assetPage, messagePage, jsonBlob, type Manifest, type Progress } from "../core/backup.ts";
 
-const json=(value:unknown)=>new Blob([JSON.stringify(value)]);
-const tooLarge=()=>new ArchiveError("Backup exceeds the portable format limits. Back up smaller folders separately.");
+const tooLarge=()=>new ArchiveError("Backup exceeds the portable limits. Try individual conversations. Keep the original exports for oversized older chats.");
 
 async function snapshot(scope:string) {
   return db.transaction("r",db.folders,db.conversations,db.bookmarks,db.assets,async ()=>{
@@ -41,7 +41,7 @@ export async function exportBackup(scope:string,signal:AbortSignal,progress:Prog
     async write(chunk) {
       signal.throwIfAborted();
       bytes+=chunk.byteLength;
-      if (bytes>1024**3) throw tooLarge();
+      if (bytes>BACKUP_BYTES) throw tooLarge();
       if (output) await output.write(chunk as Uint8Array<ArrayBuffer>);
       else parts.push(new Blob([chunk as Uint8Array<ArrayBuffer>]));
     }
@@ -51,7 +51,7 @@ export async function exportBackup(scope:string,signal:AbortSignal,progress:Prog
   let done=0;
   async function add(path:string,data:Blob,weight:number) {
     signal.throwIfAborted();
-    if (data.size>MAX_JSON || manifest.entries.length>=9998) throw tooLarge();
+    if (data.size>MAX_JSON || manifest.entries.length>=BACKUP_MEMBERS-2) throw tooLarge();
     manifest.entries.push({path,size:data.size,sha256:await sha256(data)});
     await zip.add(path,new BlobReader(data),{signal});
     done+=weight;
@@ -65,7 +65,7 @@ export async function exportBackup(scope:string,signal:AbortSignal,progress:Prog
         const rows=await db.assets.where(":id").between([id,start],[id,start+ROWS]).toArray();
         check(rows.length===Math.min(ROWS,assets-start));
         files.push(...rows.filter(stored));
-        await add(i+"/assets/"+start,json(rows.map(({conversationId,...a})=>a)),rows.length*128);
+        await add(i+"/assets/"+start,assetPage(rows),rows.length*128);
       }
       for (const file of files) {
         const blob=await originalFile(id,file.index);
@@ -79,19 +79,17 @@ export async function exportBackup(scope:string,signal:AbortSignal,progress:Prog
       for (let start=0;start<count;start+=ROWS) {
         const rows=await db.messages.where(":id").between([id,start],[id,start+ROWS]).toArray();
         check(rows.length===Math.min(ROWS,count-start));
-        await add(i+"/messages/"+start,json(rows.map(({conversationId,attachments,...row})=>({
-          ...row,refs:attachments?.map(a=>a.index) ?? [],
-        }))),rows.length*256);
+        await add(i+"/messages/"+start,messagePage(rows),rows.length*256);
       }
       const keys=marks.get(id)!;
       for (let start=0;start<keys.length;start+=ROWS)
-        await add(i+"/bookmarks/"+start,json(keys.slice(start,start+ROWS)),0);
+        await add(i+"/bookmarks/"+start,jsonBlob(keys.slice(start,start+ROWS)),0);
       const current=await db.conversations.get(id);
       if (!current || current.imports?.length!==chat.imports?.length)
         throw new ArchiveError("Conversation changed while backing up. Please retry.");
     }
     progress(99,"Sealing manifest");
-    const catalog=json(manifest);
+    const catalog=jsonBlob(manifest);
     if (catalog.size>MAX_JSON) throw tooLarge();
     await zip.add("manifest.json",new BlobReader(catalog),{signal});
     await zip.add("manifest.sha256",new BlobReader(new Blob([await sha256(catalog)])),{signal});

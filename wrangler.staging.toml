@@ -1,0 +1,4 @@
+# Copied next to the isolated staging artifact. No automatic deployment.
+name = "pastchats-staging"
+pages_build_output_dir = "./out"
+compatibility_date = "2026-01-01"

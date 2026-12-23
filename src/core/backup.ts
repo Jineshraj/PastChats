@@ -3,6 +3,16 @@ import type { Conversation, Folder } from "./library.ts";
 import { platformIds } from "./platforms.ts";
 
 export const CHUNK=4*1024**2, ROWS=512, MAX_JSON=16*1024**2;
+// Stored-only PastChats files need room for metadata and chunk boundaries.
+// These limits must never apply to compressed chat exports.
+export const BACKUP_BYTES=2*1024**3, BACKUP_MEMBERS=32_768;
+export const jsonBlob=(value:unknown)=>new Blob([JSON.stringify(value)]);
+export const messagePage=(rows:(ArchiveMessage & {conversationId?:string})[]) =>
+  jsonBlob(rows.map(({conversationId,attachments,...row})=>({
+    ...row,refs:attachments?.map(a=>a.index) ?? [],
+  })));
+export const assetPage=(rows:(Asset & {conversationId?:string})[]) =>
+  jsonBlob(rows.map(({conversationId,...asset})=>asset));
 export type Progress=(percent:number,stage:string)=>void;
 export type Manifest={
   format:"PastChats"; version:1; createdAt:number; scope:string;
@@ -38,7 +48,7 @@ export function checkManifest(m:Manifest) {
   check(m?.format==="PastChats");
   if (m.version!==1) throw new ArchiveError("Unsupported PastChats backup version.");
   check(number(m.createdAt) && Array.isArray(m.folders) && Array.isArray(m.chats) && Array.isArray(m.entries));
-  check(m.folders.length+m.chats.length<=20000 && m.entries.length<=9998);
+  check(m.folders.length+m.chats.length<=20000 && m.entries.length<=BACKUP_MEMBERS-2);
   const parents=new Map<string,string>(platformIds.map(p=>[p,p]));
   const ids=new Set<string>(["root",...platformIds]);
   function item(i:Folder|Conversation) {

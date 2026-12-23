@@ -1,5 +1,7 @@
 # PastChats release readiness · Milestone 6
 
+This report records the Milestone 6 baseline. See the [v0.1.0 beta follow-up](beta.md) for the updated backup limits, import checks, privacy review and staging status.
+
 **Decision — hold public release.** The local production candidate passed the core archive workflows on the three available desktop browsers. Keep the existing 1 GiB ceiling. Resolve or explicitly accept the open checks below before release. No site, public preview, domain or Cloudflare project was deployed.
 
 This review covers the application source, data model, workers, publication routes, build and offline scripts, dependencies and automated tests, starting from [Milestone 5](https://github.com/Jineshraj/PastChats/commit/c4d39f9217786027739687731b003ebd8981376b). All browser tests used isolated Windows profiles and synthetic files on loopback. The results describe these builds and fixtures. They provide no guarantee for every malformed file, browser extension, device or future software update.

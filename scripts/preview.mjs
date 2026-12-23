@@ -4,13 +4,16 @@ import { readFile, stat } from "node:fs/promises";
 import { resolve, sep, extname } from "node:path";
 import { rules, policyFor } from "./headers.mjs";
 
-const root = resolve("out");
-const headers=rules(policyFor(await readFile("out/app/index.html","utf8")));
+const staging=process.argv.includes("--staging");
+const stage=staging ? (await readFile(".cache/staging/latest","utf8")).trim() : "";
+if (staging && !/^v[0-9.]+-[a-zA-Z0-9_-]+$/.test(stage)) throw Error("Invalid staging build name.");
+const root = resolve(staging ? ".cache/staging/"+stage+"/out" : "out");
+const headers=rules(policyFor(await readFile(resolve(root,"app/index.html"),"utf8")),staging);
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css",
   ".woff2": "font/woff2", ".woff": "font/woff", ".png": "image/png", ".svg": "image/svg+xml",
   ".webmanifest": "application/manifest+json", ".xml": "application/xml", ".txt": "text/plain" };
 const benchmark = process.argv.includes("--zip-benchmark");
-const port = benchmark ? 3118 : Number(process.env.PORT || 3000);
+const port = benchmark ? 3118 : Number(process.env.PORT || (staging?3170:3000));
 
 createServer(async (req, res) => {
   try {

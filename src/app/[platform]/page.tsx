@@ -8,7 +8,7 @@ export { generateStaticParams } from "@/site/guides";
 export async function generateMetadata({ params }: Route) {
   const { platform } = await params;
   return pageMeta(`/${platform}/`, `${platforms[platform]} chat archive`, platform==="whatsapp"
-    ? "Import and search Android and iPhone TXT or ZIP exports locally, browse attachments and create a private backup."
+    ? "Import and search Android and iPhone TXT or ZIP exports locally, browse attachments and save an unencrypted backup."
     : `Organize folders for ${platforms[platform]} and learn how to save your original exports. PastChats does not import these files yet.`);
 }
 

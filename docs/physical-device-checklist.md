@@ -1,0 +1,54 @@
+# PastChats v0.1.0 beta · physical phone checklist
+
+Run the complete checklist separately on Android Chrome and iPhone Safari. Repeat the essential flows from a Home Screen launch where available. Desktop touch emulation does not satisfy a physical test. Mark each result **pass**, **fail**, **blocked** or **unavailable**, with a short note.
+
+| Run details | Android | iPhone |
+| --- | --- | --- |
+| Tester alias, date and build ID | Pending | Pending |
+| Phone model, OS and browser version | | |
+| Free storage before and after, in MiB | | |
+| Browser tab and installed app tested separately | | |
+| Approved HTTPS staging hostname | | |
+| Findings and issue IDs | | |
+
+## Before testing
+
+- [ ] Confirm approval for a private staging test. Verify that an unauthorized browser cannot access the preview. Use the same protected **branch alias** for both releases in an update test. Each hash hostname is a separate origin.
+- [ ] Use a disposable browser profile or a test phone without personal library data. Use synthetic files only. Keep the device passcode, privacy settings and existing data intact. Stop if a test would overwrite a real backup or clear personal site data.
+- [ ] Transfer copies of `android.txt`, `ios.txt`, `ambiguous.txt`, `malformed.txt`, `invalid.txt`, `Android.zip` and `Family.zip` from [the synthetic fixtures](../tests/fixtures/). Keep ZIPs intact. Do not open the HTML sample in a separate application.
+- [ ] Record the initial library count and free space. Choose a local file destination and check cloud sync settings. Do not use a personal messaging thread to try sharing.
+
+## Device-specific checks
+
+| Android · Chrome | iPhone · Safari |
+| --- | --- |
+| [ ] Select TXT and ZIP through the Android document picker. Check Downloads and the chosen storage provider. | [ ] Choose TXT and ZIP from Files. Check that Files passes the ZIP intact and confirm the download destination, preferably On My iPhone. |
+| [ ] Use Install app or Add to Home screen where offered. Record whether the result is a standalone app or a shortcut. | [ ] Use Share → Add to Home Screen where offered. Record whether it opens independently and whether tab and Home Screen libraries are shared. |
+| [ ] Test Android Back with the sidebar, preview, full-screen photo and search open. Record unexpected exits or a lost preview. | [ ] Check swipe-back, safe areas, bottom toolbar, landscape rotation, keyboard dismissal and the edge of every dialog. |
+| [ ] Check TalkBack focus order, large fonts and dark theme. | [ ] Check VoiceOver labels, increased text size, zoom and dark appearance. |
+
+## Shared functional checks
+
+- [ ] Load `/app/` online. Confirm that onboarding explains storage loss and unencrypted backups. The picker should show size and memory guidance before selection. Cancel an import and confirm the count is unchanged.
+- [ ] Create a nested WhatsApp folder. Import `android.txt` there. Expect six entries over 18–19 June 2025, including one system notice. Search for **നമസ്കാരം** and **🌻**. Check the multiline message and family emoji. Reload and reopen.
+- [ ] Import `ios.txt`. Expect four entries over 30–31 December 2024. Verify the multiline reply, system event, Arabic sender and clock with seconds. Change perspective and switch it back.
+- [ ] Select `ambiguous.txt`. Confirm automatic import waits for a date choice and the two overrides change the range. Review `malformed.txt` warnings and retained content. A transcript with no valid timestamps must leave the library unchanged.
+- [ ] Import `Android.zip`. Verify two messages with an inline photo. Import `Family.zip`. Check Health, the missing file, ambiguous duplicate, corrupt file, omitted media and unsupported playback. Try image zoom, audio, sticker and video. Record codec differences. Text containing script tags must display literally. Link previews and the HTML file must not load remote resources.
+- [ ] Search globally, in a folder and within a chat. Check sender, date and type filters, next/previous, jump to date and bookmarks. Rotate the device. Keep the input, results, current message and dialog actions reachable with the keyboard visible.
+- [ ] Select two messages. Inspect the text-only share preview with and without sender and time. Open the native share sheet, then cancel without sending. If unavailable, verify the clipboard fallback using a disposable local note. Record any clipboard prompt or sync warning.
+- [ ] Save an individual, folder and library backup under distinct names. Verify each file exists outside browser storage and retains the `.pastchats.zip` suffix. Verify a backup before restoring into a fresh test profile or onto the other test phone. Compare message counts, bookmarks, media, nested folders and Health. Check both Android → iPhone and iPhone → Android.
+- [ ] Try an ordinary chat ZIP in Restore. Expect an error and no new records. Cancel a valid restore before completion. Confirm the prior library is still intact after reopening. If the save already completed, record the outcome.
+- [ ] Reimport a transcript into its existing chat. Check overlap counts, the default to keep repeats and the opt-in skip option. Check that a cancelled merge leaves the old conversation unchanged.
+
+## Offline, resource pressure and updates
+
+- [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Record any difference when access credentials expire. Public guides need connectivity.
+- [ ] Start with small synthetic inputs. If there is adequate space, try the optional 64 MiB [large fixture](zip-import.md) generated on a computer. Time preview, confirmation, backup and restore separately. Record memory warnings, tab reloads, browser crashes and storage change. Never fill a personal phone or assume the desktop 1 GiB ceiling is a safe target.
+- [ ] Cancel a larger save during extraction. Repeat with the app backgrounded or the screen locked. On return, expect the previous state or one complete committed conversation. Look for empty placeholders, duplicate additions and missing original files.
+- [ ] Reconnect. With a second approved staging build available, retain an old tab, then close all tabs and installed windows and relaunch on the same origin. Confirm the new build is served and the old library, search results and bookmarks survive. Repeat offline.
+- [ ] With permitted device inspection tools, inspect application requests for unexpected destinations or message and search content. Distinguish Access authentication, site asset loads and intentional guide visits. Do not attach cookies, access tokens, raw network captures or real chat screenshots to feedback.
+- [ ] Restore previous connectivity and accessibility settings. Remove only temporary test data and synthetic downloads from the disposable environment.
+
+## Reporting
+
+Record the device, build, tab or installed mode, fixture, exact steps, expected and actual result, reproduction rate and any workaround. A reproducible data loss, content disclosure, inaccessible private preview, broken restore or persistent crash blocks broader beta distribution. Retain a known-good test backup for diagnosis. Both physical runs are pending.

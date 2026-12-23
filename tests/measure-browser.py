@@ -1,5 +1,4 @@
 """Sample the isolated Chromium process tree during a local synthetic ZIP import."""
-import os
 import pathlib
 import subprocess
 import sys
@@ -10,6 +9,9 @@ import psutil
 
 mib = 1024 ** 2
 size = int(sys.argv[1])
+boundary = "--backup" in sys.argv
+if boundary and size != 1023:
+    raise SystemExit("The backup boundary test uses 1023 --backup")
 if size not in (64, 256, 1023):
     raise SystemExit("Use 64, 256 or 1023 MiB of synthetic payloads.")
 if psutil.virtual_memory().available < 1800*mib:
@@ -25,8 +27,13 @@ with tempfile.TemporaryDirectory(prefix="pastchats-stress-") as tmp:
             with z.open(f"item{i}.bin", "w") as dest:
                 for n in range(min(64, size-64*i)):
                     dest.write(bytes([n+i])*mib)
+                if boundary and i == units-1:
+                    dest.write(bytes(mib-4096))
     print("ZIP size", path.stat().st_size,flush=True)
     cmd = ["node", "tests/readiness-browser.mjs", "chrome", "stress", str(path)]
+    if boundary:
+        assert path.stat().st_size < 1024*mib
+        cmd.extend(["--backup", "--staging"])
     with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8",
                           errors="replace") as run:
         root = psutil.Process(run.pid)
@@ -67,3 +74,5 @@ with tempfile.TemporaryDirectory(prefix="pastchats-stress-") as tmp:
         for i,label in [(1,"RSS"),(2,"Private bytes")]:
             print(label,"baseline MiB",round(baseline[i]/mib,1),
                   "peak MiB",round(max(s[i] for s in window)/mib,1))
+        if boundary:
+            print("Peak RSS through restore MiB", round(max(s[1] for s in samples)/mib,1))
