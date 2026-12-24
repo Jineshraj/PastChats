@@ -4,6 +4,7 @@ import "./chat.css";
 import "./media.css";
 import "./search.css";
 import "./backup.css";
+import "./reading.css";
 
 export const metadata = {
   title: "Chat Archive Library",

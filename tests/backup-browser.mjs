@@ -93,14 +93,16 @@ try {
   browser=await chromium.launch({channel:"chrome",headless:true});
   await fresh();
   await click('.file-row [title="WhatsApp"]');
-  await click(".rail-actions button:nth-child(2)");
+  await click('[title="Create new"]');
+  await page.getByRole("button",{name:"New folder",exact:true}).click();
   await el("input[name=name]").fill("Synthetic");
   await click("dialog .primary");
   await page.getByRole("heading",{name:"Synthetic"}).waitFor();
   await choose(payload);
   await save();
   await page.getByText("Missing attachment",{exact:true}).waitFor();
-  await click('.chat-scroll [title="Bookmark message"]');
+  await click('.chat-scroll [title="Message actions"]');
+  await page.getByRole("button",{name:"Bookmark message",exact:true}).click();
   await el('.chat-scroll [title="Remove bookmark"]').waitFor();
   await choose("tests/fixtures/Android.zip");
   await page.getByLabel("Import into").selectOption({index:1});

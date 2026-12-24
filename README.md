@@ -20,13 +20,13 @@ The Node test runner uses TypeScript stripping. The static export checks need a 
 
 ## What to try
 
-1. Open WhatsApp and choose **New folder**. Try a name such as **കുടുംബം 🌻**.
+1. Open WhatsApp and choose **New → New folder**. Try a name such as **കുടുംബം 🌻**.
 2. Choose **Import chat** and select `tests/fixtures/android.txt` or `tests/fixtures/Family.zip`. Check the date order, warnings, available space and destination before saving. Switch **My Perspective**, then reload the tab. For the ZIP, open **Media**, **Audio**, **Documents**, **Links** and **Health**. This example includes intentionally missing and damaged files.
 3. Use **Move** to return the conversation to WhatsApp. Navigate via the folder tree, breadcrumbs and browser Back.
 4. Drag the desktop sidebar edge or use its arrow keys. Double-click to reset. Use the appearance selector for system, light or dark mode.
 5. Let the production workspace finish its first online load. Stop the local preview and reload the same `/app/` URL. Import `tests/fixtures/ios.txt` offline. Public pages require the host.
 6. Open **Search all archives** with Ctrl+K or Cmd+K. Search for **🌻**, try a sender or date filter, open a result and step through the matches. The header search starts in the current chat or folder.
-7. Bookmark a message, reopen **Bookmarks** after refreshing and try **Jump to date**. Use the square beside one or more messages to copy them or preview a text-only share.
+7. Open **Message actions** (•••) to bookmark, copy, share or select a message. Once you select one, use the squares to add more. Try **Bookmarks** and **Jump to date**. Use **Focus** for a wider reading area and **− / Aa / +** to shrink, reset or enlarge the text. Reopen the conversation in the same browser to resume reading.
 8. Select **Backup & storage** in the sidebar. Save a conversation, a folder or the full library to a private location. Try restoring in a separate browser profile. The backup is unencrypted. SHA-256 checks detect damage but cannot prove who made the file.
 9. Import another export, select a conversation under **Import into**, and review the overlap before confirming. All incoming messages are kept by default. Only skip an overlap if you know it is the same set of messages.
 

@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Archive, ChevronRight, Folder, FolderInput, FolderPlus, LockKeyhole, MessageSquare, MessageSquarePlus, PanelLeftOpen, Pencil, Star, Trash2 } from "lucide-react";
+import { Actions } from "../Actions";
+import { removeOldPositions } from "../viewer/useReadingPosition";
+import { Plus, ChevronLeft, ChevronRight, Folder, FolderInput, FolderPlus, LockKeyhole, MessageSquare, MessageSquarePlus, PanelLeftOpen, Pencil, Star, Trash2 } from "lucide-react";
 import { platforms, platformIds } from "@/core/platforms";
 import { pathTo, type Item, type Conversation } from "@/core/library";
 import { applyAction, bookmarks, library } from "@/db/library";
@@ -133,6 +135,7 @@ export default function Workspace() {
     try { localStorage.setItem("pastchats-ui", JSON.stringify(next)); } catch { /* Session only. */ }
   }
 
+  useEffect(()=>{ if (items) removeOldPositions(new Set(items.map(i=>i.id))); },[items]);
   const current = items?.find(i => i.id === active);
   const path = useMemo(() => items ? pathTo(items, current) : [], [items, current]);
   const ancestors = useMemo(() => path.map(i => i.id), [path]);
@@ -164,13 +167,13 @@ export default function Workspace() {
   function actions(item: Item) {
     if (item.kind === "platform") return null;
     return <div className="row-actions flex shrink-0">
-      {item.kind === "conversation" && <button title={item.favorite ? "Remove from favorites" : "Add to favorites"}
-        onClick={() => applyAction({ type: "favorite", id: item.id }).catch(() => setError("Could not update favorites."))}>
-        <Star fill={item.favorite ? "currentColor" : "none"} className={item.favorite ? "accent" : ""}/>
-      </button>}
-      <button title="Rename" onClick={() => setDialog({ type: "rename", item })}><Pencil/></button>
-      <button title="Move" onClick={() => setDialog({ type: "move", item })}><FolderInput/></button>
-      <button title="Delete" onClick={() => setDialog({ type: "delete", item })}><Trash2/></button>
+      <Actions label={"Actions for "+item.name}>
+        {item.kind==="conversation" && <button onClick={()=>applyAction({type:"favorite",id:item.id})
+          .catch(()=>setError("Could not update favorites."))}><Star/>{item.favorite?"Remove from favorites":"Add to favorites"}</button>}
+        <button onClick={()=>setDialog({type:"rename",item})}><Pencil/>Rename</button>
+        <button onClick={()=>setDialog({type:"move",item})}><FolderInput/>Move</button>
+        <button className="delete-action" onClick={()=>setDialog({type:"delete",item})}><Trash2/>Delete</button>
+      </Actions>
     </div>;
   }
 
@@ -190,7 +193,8 @@ export default function Workspace() {
           return <div className="file-row flex items-center" key={item.id}>
             <button className="grow min-w-0" onClick={() => navigate(item.id)} title={item.name}>
               <Icon className="accent"/><bdi className="truncate">{item.name}</bdi>
-              <span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>
+              {isChat && item.favorite && <Star className="accent" fill="currentColor" aria-label="Favorite"/>}
+              {item.kind==="platform" && item.platform!=="whatsapp" ? <small className="soon ml-auto">Coming soon</small> : <span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>}
               {item.kind === "platform" && <ChevronRight/>}
             </button>
             {actions(item)}
@@ -209,10 +213,7 @@ export default function Workspace() {
       theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport} backup={openBackup}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
-      show={action => {
-        setMobile(false);
-        if (action.type === "create") setDialog({ ...action, parentId });
-      }}/>
+      />
     <div className="resizer" role="separator" aria-orientation="vertical" aria-label="Sidebar width" tabIndex={0}
       aria-valuemin={224} aria-valuemax={420} aria-valuenow={prefs.width}
       onKeyDown={e => {
@@ -225,6 +226,8 @@ export default function Workspace() {
       <header className="bar">
         <button ref={expandButton} title="Open sidebar" className="expand" aria-expanded={mobile} onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
         <nav className="crumbs" ref={crumbs} aria-label="Breadcrumb">
+          {!!path.length && <button className="mobile-parent" title={"Back to "+(path.at(-2)?.name ?? "My Archives")}
+            onClick={()=>navigate(path.at(-2)?.id ?? "root")}><ChevronLeft/></button>}
           <button onClick={() => navigate("root")}>My Archives</button>
           {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
             <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi></button>
@@ -233,7 +236,7 @@ export default function Workspace() {
         <button title="Search messages" className="find-open" onClick={()=>find("search",conversation && !conversation.summary ? "root" : current?.id)}>
           <Search/><span>{conversation?.summary ? "Search chat" : current && !conversation ? "Search folder" : "Search"}</span>
         </button>
-        <button title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
+        <button className="compact-action" title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
         {current && actions(current)}
       </header>
       {error && <p role="alert" className="px-4 py-2">{error}</p>}
@@ -250,13 +253,15 @@ export default function Workspace() {
           <div className="intro flex flex-wrap items-end justify-between gap-4">
             <div><h1 dir="auto">{current?.name ?? "Chat Archive Library"}</h1>
               <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current && current.platform!=="whatsapp"
-                ? platforms[current.platform]+" supports folders only. JSON and HTML imports are unavailable."
-                : current ? "Folders and conversations" : "Start with a WhatsApp TXT or ZIP export, or restore a PastChats backup."}</p>
+                ? "Imports coming soon. You can organize folders here."
+                : current ? "" : "Import a WhatsApp TXT or ZIP, or restore a backup."}</p>
             </div>
             {!conversation && <div className="flex flex-wrap gap-2">
-              {(!current || current.platform === "whatsapp") && <button className="btn primary" onClick={openImport}><Upload/>Import chat</button>}
-              <button className="btn" onClick={() => setDialog({ type: "create", kind: "conversation", parentId })}><MessageSquarePlus/>New conversation</button>
-              <button className="btn" onClick={() => setDialog({ type: "create", kind: "folder", parentId })}><FolderPlus/>New folder</button>
+              {(!current || current.platform === "whatsapp") && <button className="btn primary compact-action" onClick={openImport}><Upload/>Import chat</button>}
+              <Actions label="Create new" trigger={<><Plus/>New</>}>
+                <button onClick={() => setDialog({ type: "create", kind: "folder", parentId })}><FolderPlus/>New folder</button>
+                <button onClick={() => setDialog({ type: "create", kind: "conversation", parentId })}><MessageSquarePlus/>New conversation</button>
+              </Actions>
             </div>}
           </div>
           {conversation ? <div className="empty-chat">
@@ -264,13 +269,13 @@ export default function Workspace() {
             <p>{conversation.platform==="whatsapp"?"Use Import chat and choose this conversation under Import into.":"This is an empty library entry."}</p>
           </div> : <>
             {table(children, current ? "Contents" : "Platforms")}
-            {!current && table(recent, "Recent archives")}
+            {!current && recent.length>0 && table(recent, "Recent archives")}
           </>}
           <div className="notice flex items-start gap-2">
-            <LockKeyhole/><p>Anyone using this browser profile may be able to read your chats. Clearing site data or running low on space can erase your library. Keep separate copies. Backups are unencrypted.</p>
+            <LockKeyhole/><p>Anyone using this profile can read your chats. Browser storage can be erased. Keep a separate copy. Backups are unencrypted.</p>
           </div>
-          <button className="btn mt-3" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
-          {!current && <p className="preview flex items-center gap-2"><Archive/>Import WhatsApp TXT and ZIP exports from Android and iPhone. <a href="/guides/whatsapp/">Export guide</a></p>}
+          <button className="btn mt-3 compact-action" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
+          {!current && <p className="preview flex items-center gap-2"><a href="/guides/whatsapp/">How to export a WhatsApp chat</a></p>}
         </div>
       </div>}
     </main>

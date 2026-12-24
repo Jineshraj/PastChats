@@ -148,7 +148,9 @@ async function test() {
   await page.waitForSelector(".find-result button");
   if(mode==="audit") await audit("search");
   await click(".find-result button");
-  await click('.is-target [title="Bookmark message"]');
+  await click('.is-target [title="Message actions"]');
+  if (mode==="audit") await audit("message actions");
+  await click('.action-sheet[open] .sheet-items button:nth-child(3)');
   await page.waitForSelector('.is-target [title="Remove bookmark"]');
   await click('[title="Close results"]');
   if(mode==="audit") await audit("viewer");

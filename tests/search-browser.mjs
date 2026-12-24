@@ -43,7 +43,8 @@ try {
     await el(".chat-scroll article").first().waitFor({timeout:90000});
   }
   async function folder(name) {
-    await click(".rail-actions button:nth-child(2)");
+    await click('[title="Create new"]');
+    await page.getByRole("button",{name:"New folder",exact:true}).click();
     await el('input[name=name]').fill(name);
     await click("dialog .primary");
     await page.getByRole("heading",{name,exact:true}).waitFor();
@@ -58,7 +59,8 @@ try {
   await click(".find-result button");
   await el(".is-target mark").waitFor();
   assert.equal(await el(".is-target mark").first().textContent(),"നമസ്കാരം");
-  await click('.is-target [title="Bookmark message"]');
+  await click('.is-target [title="Message actions"]');
+  await page.getByRole("button",{name:"Bookmark message",exact:true}).click();
   await el('.is-target [title="Remove bookmark"]').waitFor();
   await title("Close results");
   await title("Jump to date");
@@ -118,7 +120,8 @@ try {
     const rect = document.querySelector(".is-target mark")?.getBoundingClientRect();
     return rect && rect.y>100 && rect.bottom<innerHeight;
   });
-  await click('.is-target [title="Select message"]');
+  await click('.is-target [title="Message actions"]');
+  await page.getByRole("button",{name:"Select message",exact:true}).click();
   await title("First message");
   await click('[data-index="0"] [title="Select message"]');
   await click(".selection-tools > button");
@@ -161,7 +164,8 @@ try {
   }
   await el(".find-result button").first().tap();
   await el(".is-target mark").waitFor();
-  await el('.is-target [title="Select message"]').tap();
+  await el('.is-target [title="Message actions"]').tap();
+  await page.getByRole("button",{name:"Select message",exact:true}).tap();
   if (process.env.SNAPSHOTS) await page.screenshot({path:".cache/browser-check/selected.png"});
   await el(".selection-tools > button:nth-of-type(2)").tap();
   assert.equal(await el(".share-dialog textarea").inputValue(),"Perfect! 👨‍👩‍👧‍👦");

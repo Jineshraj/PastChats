@@ -1038,3 +1038,41 @@ The approved Milestone 6 baseline was committed and pushed as `bbf5230`. The bet
 **Problem.** Cloudflare Pages previews can be accessible to anyone with the URL. A robots directive only directs crawlers. A new preview hostname also creates a different browser storage origin, which would invalidate an update test.
 
 **Fix.** The staging build makes a fresh local copy with its own Wrangler settings, global indexing restrictions, a disallowing robots file and no sitemap. The normal production export remains separate. Loopback tests confirmed that the staging workspace still loaded offline and persisted a bookmark in Chrome, Firefox and Edge. The hosting procedure requires an explicitly protected preview and stable branch alias for future tests. No Cloudflare project, access policy or public preview was created.
+
+## Beta usability pass — reading, import and sharing
+
+### Native share errors and privacy
+
+The earlier share helper could fall back when the browser did not expose Web Share. A browser could still expose the API and reject the call. A thrown capability check bypassed the error handling, and the previous cancellation test relied on the error being an instance of the same window's DOMException. We reproduced these branches with synthetic errors. We did not identify a specific phone or receiving app as the cause.
+
+The confirmation button now invokes the native picker during the user's click with a single text field. The preview shows what will be handed off, including sender and timestamp only when requested. An AbortError stops the operation without copying. Some browsers use the same error for a missing target, so Copy remains available. Other unsupported or rejected calls try the clipboard after the preview warns about clipboard access and syncing. If that fails, PastChats keeps the preview accessible, selects the text and offers a fresh Copy gesture or Select all. Direct copying uses the same manual recovery path. The operating system and receiving app control what happens after a handoff.
+
+### Reducing decisions on the import and library screens
+
+The original dialog exposed file rules, multiple configuration options, preview content and destination controls at once. The initial screen now prioritizes choosing a WhatsApp export. Size and memory guidance stays visible. A disclosure contains the full limits, and the file becomes a compact replacement control after selection. Summary counts, range, destination, storage checks and warnings remain visible. Samples and participant names can be expanded. Ambiguous date order opens the date controls automatically and blocks saving until resolved. Merge decisions still require review.
+
+We grouped creation actions under New and moved row operations behind an ellipsis. The expanded sidebar provides the main import and backup actions. Compact layouts retain direct entry points. Telegram and Messenger imports are marked coming soon, while existing folders remain navigable. During mobile review the auto-scrolling breadcrumb clipped the first part of the path. On narrow screens it now shows the current location and a labelled parent arrow. The desktop path remains intact.
+
+The old message controls competed for space with timestamps and sender names. A shared dialog now renders as a small anchored menu on desktop and a bottom sheet on phones. This keeps it outside the clipping region of a virtualized row and provides keyboard dismissal. Selection squares appear after selection starts. Saved bookmarks remain visible. The initial browser checks had to be updated to open the appropriate menus before interacting with those commands.
+
+### Keeping a place in a variable-height chat
+
+Focus mode hides navigation while retaining the conversation name, sizing controls, message actions and a visible exit. Escape leaves focus when a dialog is not open. The text size defaults to 15 pixels, ranges from 13 to 24 and can be reset with Aa. Import notes remain in Health. The inline warning is reserved for unrecognized entries so an ordinary multiline message no longer produces a zero-count warning while reading.
+
+Storing an absolute scroll distance would depend on the width, font size and heights of unloaded messages. The viewer saves the first visible sequence and its offset under the opaque conversation ID. Writes are debounced and flushed when the page hides or the timeline closes. Search and bookmark jumps take precedence. Stale positions are removed when library entries disappear. Storage errors are tolerated. Preferences remain local to this browser and origin, outside portable backups.
+
+A synthetic 3,400-message conversation with varying lengths of Malayalam text exposed a two-row drift on offline reload. The first alignment ran before all row heights had settled. The viewer now checks the saved row after measurement, stops after two stable frames or a bounded number of retries, and yields to wheel, touch or keyboard input. Layout changes and late media sizing can still affect the exact pixel at the top of the screen.
+
+### Local checks before the beta update
+
+The optimized unlisted build, all 48 Node tests and TypeScript checks passed. Chrome's automated accessibility checks reported no violations on the ten sampled screens and dialog states. Chrome, Edge and Firefox passed import, narrow layout, offline reload, bookmark and Unicode search checks. The PWA test kept the older cache through a broken update, let a valid update activate after tab closure and retained a nested conversation during the v1 to v4 database upgrade.
+
+The search suite used 105,000 synthetic messages and tested selecting distant rows, transcript order, actual clipboard writes, preview options, offline search and touch layouts at 320 and 360 pixels. The backup regression restored a 69,507,436-byte ZIP offline and checked media hashes, merge behavior and bookmarks. The reading and sharing test passed four times after the alignment fix. It covered a second conversation, reload offline, resizing, focus, date ambiguity, cancellation, blocked sharing, blocked clipboard access and touch actions. Browser tests substituted a test receiver for the operating system share target. End-to-end native sharing and physical Android and iPhone checks remain open.
+
+To repeat the reading check, prepare the browser tools described in docs/search.md, build the unlisted beta with the configured SITE_URL, then run `node tests/reading-browser.mjs`. The test starts its own loopback preview and uses synthetic data. Setting SNAPSHOTS=1 writes optional screenshots under the ignored local cache.
+
+### Updating the existing Cloudflare beta
+
+Only the checked static build went to the existing Pages project. The package contained 83 static files, including 12 HTML documents with noindex metadata, and omitted the sitemap. Pages reported 83 of 83 files uploaded and confirmed deployment. This kept the same browser origin for existing libraries. The beta remains publicly accessible to anyone with the URL.
+
+After deployment the signed-out route check matched the served workspace HTML byte for byte to the tested package. The landing pages, guides, workspace, manifest and workers responded successfully. Both workspace aliases redirected to /app/. Missing resources, the sitemap and the raw headers file returned 404. The noindex, cache and security header checks passed. A fresh Chrome session imported a synthetic Android chat locally, went offline, reloaded and found the Malayalam text without unexpected requests. Older open tabs can keep the previous service worker active. Close all PastChats tabs and installed app windows before reopening. Clearing site data can erase the local library.

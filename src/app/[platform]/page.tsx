@@ -17,7 +17,7 @@ export default async function PlatformPage({ params }: Route) {
   const name = platforms[platform];
   const guide = guides[platform];
   return <Publication><article className="article">
-    <div className="flex items-center gap-3"><Mark id={platform}/>{platform==="whatsapp"?guide.format:"Folders only · File imports unavailable"}</div>
+    <div className="flex items-center gap-3"><Mark id={platform}/>{platform==="whatsapp"?guide.format:"Imports coming soon"}</div>
     <h1>Your {name} archive</h1>
     <p>{guide.description} {guide.tip}</p>
     <a className="btn primary" href={`/guides/${platform}/`}>How to export {name} chats <ArrowRight size={16}/></a>

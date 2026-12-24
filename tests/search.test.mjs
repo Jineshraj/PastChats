@@ -88,3 +88,19 @@ test("share is text only, preserves order, handles fallback and respects cancell
   assert.deepEqual(copied,[text,text]);
   await assert.rejects(sendText(text,false,{}));
 });
+
+test("a failed share can copy, cancellation never copies and denied clipboard stays explicit", async()=>{
+  const calls=[];
+  const device={share:async()=>{throw new DOMException("denied","NotAllowedError");},
+    clipboard:{writeText:async value=>calls.push(value)}};
+  const value="മീര 🌻\nsecond";
+  assert.match(await sendText(value,true,device),/Copied/);
+  device.share=async()=>{throw {name:"AbortError"};};
+  assert.equal(await sendText(value,true,device),"Cancelled");
+  assert.deepEqual(calls,[value]);
+  device.canShare=()=>{throw new TypeError("unavailable");};
+  assert.match(await sendText(value,true,device),/Copied/);
+  assert.deepEqual(calls,[value,value]);
+  device.clipboard.writeText=async()=>{throw new Error("denied");};
+  await assert.rejects(sendText(value,true,device),/denied/);
+});

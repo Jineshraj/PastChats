@@ -20,7 +20,7 @@ export default function Home() {
     <section id="platforms">
       <h2>Explore by platform</h2>
       <Platforms/>
-      <p className="preview-note">Import WhatsApp TXT and ZIP files from Android or iPhone. Telegram and Messenger currently support folder organization only.</p>
+      <p className="preview-note">WhatsApp imports support Android and iPhone. Telegram and Messenger folders are available now.</p>
     </section>
   </Publication>;
 }

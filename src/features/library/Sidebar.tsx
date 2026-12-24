@@ -1,8 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Bookmark, Search, HardDrive } from "lucide-react";
-import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, FolderPlus, Home, Lock, MessageSquare, MessageSquarePlus, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
+import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Lock, MessageSquare, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
 import { type Conversation, type Item } from "@/core/library";
-import { type Dialog } from "./EntryDialog";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
@@ -15,14 +14,13 @@ type Props = {
   recent: Conversation[];
   width: number;
   theme: Theme;
-  show: (action: Dialog) => void;
   importChat: () => void;
   close: () => void;
   navigate: (id: string) => void;
   changeTheme: (theme: Theme) => void;
 };
 
-export function Sidebar({ items, active, ancestors, recent, width, theme, show, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
+export function Sidebar({ items, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
   useEffect(() => {
     setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
@@ -46,6 +44,7 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, show, 
         </button> : <span className="w-5 shrink-0"/>)}
         <button className="grow min-w-0" onClick={() => navigate(id)} title={name}>
           <Icon className={kind === "platform" ? "accent" : ""}/><bdi className="truncate">{name}</bdi>
+          {kind==="platform" && entry.platform!=="whatsapp" && <small className="soon ml-auto">Coming soon</small>}
         </button>
       </div>
       {!flat && open && children.map(i => row(i, level + 1))}
@@ -59,15 +58,13 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, show, 
       <button title="Close sidebar" onClick={close}><PanelLeftClose/></button>
     </div>
     <div className="rail-actions grid gap-1.5">
-      <button className="btn" onClick={importChat}><Upload/>Import chat</button>
-      <button className="btn" onClick={() => show({ type: "create", kind: "folder", parentId: active })}><FolderPlus/>New folder</button>
-      <button className="btn" onClick={() => show({ type: "create", kind: "conversation", parentId: active })}><MessageSquarePlus/>New conversation</button>
+      <button className="btn primary" onClick={importChat}><Upload/>Import chat</button>
     </div>
     <nav className="grow p-2 overflow-auto" aria-label="Archive library">
-      <button className="tree-row w-full" onClick={()=>find("search")}><Search/>Search all archives</button>
+      {active!=="root" && <button className="tree-row w-full" onClick={()=>find("search")}><Search/>Search all archives</button>}
       <button className="tree-row w-full mb-2" onClick={()=>find("bookmarks")}><Bookmark/>Bookmarks<span className="ml-auto">{bookmarkCount}</span></button>
       {[{ name: "Favorites", Icon: Star, list: favorites }, { name: "Recent", Icon: Clock, list: recent }].map(({ name, Icon, list }) =>
-        <details open key={name}>
+        list.length>0 && <details open key={name}>
           <summary className="label"><Icon/>{name}<span className="ml-auto">{list.length}</span></summary>
           {list.map(item => row(item, 0, true))}
         </details>)}

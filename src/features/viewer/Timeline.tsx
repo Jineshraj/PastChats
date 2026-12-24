@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import { ArrowDownToLine, ArrowUpToLine, LockKeyhole, MessagesSquare, TriangleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { ArrowDownToLine, ArrowUpToLine, BookOpen, Copy, Share2, Minus, Plus, MessagesSquare, TriangleAlert, X } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { changePerspective, loadMessages, setBookmark } from "@/db/library";
 import { Bookmark, CalendarDays, Square, SquareCheck } from "lucide-react";
 import { Highlight } from "../search/Highlight";
 import type { Target } from "../search/Finder";
 import type { Selected } from "@/core/selection";
-import { Selection } from "./Selection";
+import { Selection, type MessageActions } from "./Selection";
+import { Actions } from "../Actions";
+import { useInitialPlace, useReadingPosition } from "./useReadingPosition";
 import type { Conversation } from "@/core/library";
 import type { ImportSummary, SavedMessage } from "@/core/import";
 import { displayDate } from "@/core/parsers/whatsapp";
@@ -35,9 +37,9 @@ function matches(target:Target | undefined,n:number) {
   return values[low]===n;
 }
 
-function MessageRow({ row, perspective, color, marked, selected, select, bookmark, query }: {
+function MessageRow({ row, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
   row:SavedMessage; perspective?:string; color:number; marked:boolean; selected:boolean;
-  select:()=>void; bookmark:()=>void; query?:string;
+  select:()=>void; bookmark:()=>void; query?:string; selecting:boolean; copy:()=>void; share:()=>void;
 }) {
   const mine = row.sender && row.sender === perspective;
   const text = row.attachments && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
@@ -49,12 +51,16 @@ function MessageRow({ row, perspective, color, marked, selected, select, bookmar
           <><bdi className={"sender sender-" + color}>{row.sender || "System"}</bdi>
           <time>{clock.format(row.timestamp!)}</time></>}
         <div className="message-actions">
-          <button title={marked?"Remove bookmark":"Bookmark message"} aria-pressed={marked} onClick={bookmark}>
-            <Bookmark fill={marked?"currentColor":"none"}/>
-          </button>
-          <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
+          {marked && <button title="Remove bookmark" aria-pressed="true" onClick={bookmark}><Bookmark fill="currentColor"/></button>}
+          {selecting && <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
             {selected?<SquareCheck/>:<Square/>}
-          </button>
+          </button>}
+          <Actions label="Message actions">
+            <button onClick={copy}><Copy/>Copy text</button>
+            <button onClick={share}><Share2/>Share text</button>
+            <button onClick={bookmark}><Bookmark/>{marked?"Remove bookmark":"Bookmark message"}</button>
+            <button onClick={select}><SquareCheck/>{selected?"Deselect message":"Select message"}</button>
+          </Actions>
         </div>
       </div>
       {row.attachments?.map((a,i) => <Attachment key={i} asset={a} id={row.conversationId}/>)}
@@ -85,6 +91,28 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
 function Messages({ conversation, summary, marks, target, jump }: { conversation:Conversation; summary:ImportSummary } & Tools) {
   const { id, perspective } = conversation;
   const scroll = useRef<HTMLDivElement>(null);
+  const actions=useRef<MessageActions>(null);
+  const [focus,setFocus]=useState(false);
+  const [size,setSize]=useState(()=>{
+    try {
+      const n=Number(localStorage.getItem("pastchats-text-size"));
+      if (Number.isInteger(n) && n>=13 && n<=24) return n;
+    } catch { /* Use the default. */ }
+    return 15;
+  });
+  const place=useInitialPlace(id,summary.count);
+  function resize(n:number) {
+    setSize(n);
+    try { localStorage.setItem("pastchats-text-size",String(n)); } catch { /* Session only. */ }
+  }
+  useEffect(()=>{
+    if (!focus) return;
+    function exit(e:KeyboardEvent) {
+      if (e.key==="Escape" && !document.querySelector("dialog[open]")) setFocus(false);
+    }
+    window.addEventListener("keydown",exit);
+    return ()=>window.removeEventListener("keydown",exit);
+  },[focus]);
   const [rows, setRows] = useState<SavedMessage[]>([]);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
@@ -98,11 +126,13 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
   }
   const virtual = useVirtualizer({
     count: summary.count, getScrollElement: () => scroll.current,
-    estimateSize: () => 82, overscan: 7,
+    estimateSize: () => 82, overscan: 7, initialOffset:place.index*82,
   });
   const visible = virtual.getVirtualItems();
   const first = Math.floor((visible[0]?.index ?? 0) / PAGE) * PAGE;
   const end = Math.min(summary.count, (1 + Math.floor((visible.at(-1)?.index ?? 0) / PAGE)) * PAGE);
+  useReadingPosition(id,place,scroll,virtual,rows[0]?.sequence===first && rows.length===end-first,
+    !!target,focus+":"+size);
 
   useEffect(()=>{
     if (!target || target.id!==id) return;
@@ -137,25 +167,34 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
   }, [id, first, end, retry]);
 
   return <>
-    <div className="chat-tools flex flex-wrap items-center gap-3">
-      <span>{summary.count.toLocaleString()} {summary.count===1?"message":"messages"}</span>
+    <div className={"chat-tools flex items-center gap-2"+(focus?" reading":"")}>
+      {focus ? <bdi className="reading-name truncate">{conversation.name}</bdi> : <>
+      <span className="chat-count">{summary.count.toLocaleString()} {summary.count===1?"message":"messages"}</span>
       <button title="Jump to date" onClick={jump}><CalendarDays/><span>Jump to date</span></button>
-      <label className="flex items-center gap-2 ml-auto">My Perspective
-        <select value={perspective ?? ""} onChange={e => {
+      <label className="perspective flex items-center gap-2"><span>My Perspective</span>
+        <select aria-label="My Perspective" value={perspective ?? ""} onChange={e => {
           changePerspective(id,e.target.value).catch(() => setError("Could not save your perspective."));
         }}>
           <option value="">Neutral</option>
           {summary.participants.map(name => <option key={name} value={name}>{name}</option>)}
         </select>
-      </label>
+      </label></>}
+      <div className="size-controls ml-auto" role="group" aria-label="Message text size">
+        <button title="Decrease text size" disabled={size<=13} onClick={()=>resize(size-1)}><Minus/></button>
+        <button title="Reset text size" onClick={()=>resize(15)} aria-label={"Reset text size, currently "+size+" pixels"}>Aa</button>
+        <button title="Increase text size" disabled={size>=24} onClick={()=>resize(size+1)}><Plus/></button>
+      </div>
+      <button className="focus-toggle" aria-pressed={focus} title={focus?"Exit focus mode":"Focus mode"} onClick={()=>setFocus(!focus)}>
+        {focus?<X/>:<BookOpen/>}<span>{focus?"Exit focus":"Focus"}</span>
+      </button>
     </div>
-    {selected.size>0 && <Selection selected={selected} clear={()=>setSelected(new Map())}/>}
-    {summary.warnings.length > 0 && <details className="chat-warnings">
+    <Selection ref={actions} selected={selected} clear={()=>setSelected(new Map())}/>
+    {summary.unknown > 0 && <details className="chat-warnings">
       <summary>Import notes · {summary.unknown} unrecognized</summary>
       {summary.warnings.map(w => <p key={w}>{w}</p>)}
     </details>}
     {error && <div role="alert">{error} <button className="btn" onClick={() => { setError(""); setRetry(n=>n+1); }}>Retry</button></div>}
-    <div ref={scroll} className="chat-scroll" tabIndex={0} aria-label="Conversation messages">
+    <div ref={scroll} className="chat-scroll" style={{"--reading-size":size+"px"} as CSSProperties} tabIndex={0} aria-label="Conversation messages">
       <div className="timeline" style={{ height: virtual.getTotalSize() }}>
         {visible.map(v => {
           const row = rows[v.index - (rows[0]?.sequence ?? 0)];
@@ -163,6 +202,7 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
             data-index={v.index} className={"message-row"+(target?.sequence===v.index?" is-target":"")+(selected.has(v.index)?" is-selected":"")}
             style={{ transform: "translateY(" + v.start + "px)" }}>
             {row ? <MessageRow row={row} perspective={perspective}
+              selecting={selected.size>0} copy={()=>actions.current?.copy(row)} share={()=>actions.current?.share(row)}
               marked={!!marks?.has(row.sequence)} selected={selected.has(row.sequence)}
               query={matches(target,row.sequence) ? target?.query : undefined} select={()=>toggle(row)}
               bookmark={()=>setBookmark(id,row.sequence,!marks?.has(row.sequence)).catch(()=>setError("Could not update bookmark."))}
@@ -172,8 +212,8 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
       </div>
     </div>
     <div className="chat-status flex items-center gap-2">
-      <LockKeyhole/>Read-only · WhatsApp
-      <button className="ml-auto" title="First message" onClick={() => virtual.scrollToIndex(0)}><ArrowUpToLine/>First</button>
+      <button title="First message" onClick={() => virtual.scrollToIndex(0)}><ArrowUpToLine/>First</button>
+      <span className="mx-auto"><span className="md:hidden">{summary.count.toLocaleString()} messages · </span>Read-only</span>
       <button title="Last message" onClick={() => virtual.scrollToIndex(summary.count-1, { align:"end" })}><ArrowDownToLine/>Last</button>
     </div>
   </>;
