@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { older,recent,file,messengerZip,oldText,thread,base } from "./messenger-fixture.mjs";
 import { png } from "./telegram-fixture.mjs";
-import { openMessenger,repairLegacy,isMessenger } from "../src/core/parsers/messenger.ts";
+import { openMeta,repairLegacy,isMeta } from "../src/core/parsers/meta.ts";
 import { inspectZip } from "../src/core/zip.ts";
 import { checkRow } from "../src/core/backup.ts";
 import { report } from "../src/core/archive.ts";
@@ -12,6 +12,7 @@ import { db,loadMessages,saveCollection,searchPage,originalFile,setBookmark } fr
 import { exportBackup } from "../src/db/backup.ts";
 import { verifyBackup } from "../src/db/restore.ts";
 
+const openMessenger=(files,signal,zip)=>openMeta(files,signal,"messenger",zip);
 const signal=new AbortController().signal;
 const noop=()=>{};
 const counts=()=>Promise.all(db.tables.map(t=>t.count()));
@@ -25,8 +26,8 @@ test("Messenger byte escapes repair mixed Unicode while keeping the original opt
   const source=await openMessenger([file(older,2)],signal);
   assert.equal(source.prepare([0],noop,false)[0].messages[0].text,older.messages[2].content);
   assert.equal(source.prepare([0],noop)[0].messages[0].text,"മലയാളം 🎉 café 東京");
-  assert.equal(isMessenger({name:"Telegram",messages:[{date:"",text:"a"}]}),false);
-  assert.ok(isMessenger(older));
+  assert.equal(isMeta({name:"Telegram",messages:[{date:"",text:"a"}]}),false);
+  assert.ok(isMeta(older));
 });
 test("loose parts combine numerically, retain ties and repeats, reactions, roster and gaps",async()=>{
   const chat=await read([file(recent),file(older,2)]);

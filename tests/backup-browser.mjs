@@ -1,3 +1,4 @@
+import { snapshot } from "./library-snapshot.mjs";
 // Optional production check using local Chrome. See docs/backup.md.
 import { chromium } from "../.cache/browser-check/node_modules/playwright-core/index.mjs";
 import { spawn } from "node:child_process";
@@ -46,48 +47,7 @@ const backup=()=>page.locator("aside").getByText("Backup & storage").click();
 const close=()=>click('.backup-dialog [title="Close"]');
 const payload={name:"Earlier.txt",mimeType:"text/plain",buffer:Buffer.from("31/01/2026, 12:30 PM - Alex: photo.jpg (file attached)\n")};
 
-async function snapshot(){
-  return page.evaluate(async ()=>{
-    const db=await new Promise((resolve,reject)=>{
-      const r=indexedDB.open("PastChatsDB");
-      r.onsuccess=()=>resolve(r.result);
-      r.onerror=()=>reject(r.error);
-    });
-    async function read(store,call) {
-      return new Promise((resolve,reject)=>{
-        const r=call(db.transaction(store).objectStore(store));
-        r.onsuccess=()=>resolve(r.result);
-        r.onerror=()=>reject(r.error);
-      });
-    }
-    const rows=await read("conversations",s=>s.getAll());
-    const results=[];
-    for (const chat of rows) {
-      const range=IDBKeyRange.bound([chat.id,0],[chat.id,Infinity]);
-      const keys=await read("files",s=>s.getAllKeys(range));
-      const media=[];
-      for (const key of keys) {
-        const {blob}=await read("files",s=>s.get(key));
-        media.push(Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",await blob.arrayBuffer())),b=>b.toString(16).padStart(2,"0")).join(""));
-      }
-      const count=await read("messages",s=>s.count(range));
-      const messages=[];
-      for(let n=0;n<count;n+=512) {
-        const batch=IDBKeyRange.bound([chat.id,n],[chat.id,n+512],false,true);
-        const rows=await read("messages",s=>s.getAll(batch));
-        const text=JSON.stringify(rows.map(({conversationId,attachments,...row})=>({
-          ...row,refs:attachments?.map(a=>a.index) ?? [],
-        })));
-        const hash=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(text));
-        messages.push(Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join(""));
-      }
-      const bookmarks=(await read("bookmarks",s=>s.getAllKeys(range))).map(k=>k[1]);
-      results.push({name:chat.name,imports:chat.imports,media,count,messages,bookmarks});
-    }
-    db.close();
-    return results.sort((a,b)=>a.name.localeCompare(b.name));
-  });
-}
+
 try {
   assert.ok(await ready);
   browser=await chromium.launch({channel:"chrome",headless:true});
@@ -120,7 +80,7 @@ try {
     await save();
     await page.getByText("10,000 messages",{exact:true}).waitFor();
   }
-  const old=await snapshot();
+  const old=await snapshot(page);
   assert.equal(old[0].imports[1].recovered,1);
   assert.deepEqual(old[0].bookmarks,[0]);
   if (large) assert.equal(old.find(c=>c.name==="large").media.length,64);
@@ -166,20 +126,20 @@ try {
   await page.locator("main").getByText("Backup & storage").tap();
   await el(".restore-pick input").setInputFiles({name:"truncated.pastchats.zip",mimeType:"application/zip",buffer:Buffer.from("broken")});
   await el(".backup-dialog [role=alert]").waitFor();
-  assert.deepEqual(await snapshot(),[]);
+  assert.deepEqual(await snapshot(page),[]);
   const verify=performance.now();
   await el(".restore-pick input").setInputFiles(path);
   await el(".restore-summary").waitFor({timeout:120000});
   console.log("Verify ms",Math.round(performance.now()-verify));
   assert.ok(await el(".backup-dialog").evaluate(e=>e.scrollWidth<=e.clientWidth+1));
-  assert.deepEqual(await snapshot(),[]);
+  assert.deepEqual(await snapshot(page),[]);
   const restore=performance.now();
   await el(".restore-summary .primary").tap();
   await page.getByText(/Backup restored/).waitFor({timeout:150000});
   console.log("Restore ms",Math.round(performance.now()-restore));
   await close();
   await page.reload();
-  assert.deepEqual(await snapshot(),old);
+  assert.deepEqual(await snapshot(page),old);
   await click('.file-row [title="WhatsApp"]');
   await page.locator("main").getByText("Synthetic",{exact:true}).waitFor();
   assert.deepEqual(issues,[]);

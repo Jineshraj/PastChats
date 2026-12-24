@@ -2,18 +2,43 @@
 
 **Unlisted public beta.** The baseline is [Milestone 6](https://github.com/Jineshraj/PastChats/commit/bbf5230f76f1145de175ddbf9d09db7b33b758a0). The initial local checks used a reserved hostname. After the hosting decision changed, the beta was deployed through [Cloudflare Pages Direct Upload](cloudflare-pages.md) with noindex directives and without an Access login. Use synthetic data for testing.
 
+## Current beta compatibility
+
+| Platform | Standalone input | ZIP contents | Displayed time |
+| --- | --- | --- | --- |
+| [WhatsApp](whatsapp-import.md) | Android or iPhone UTF-8 TXT | One chat and its media | Exported clock time with date order review |
+| [Telegram Desktop](telegram-import.md) | `result.json` for one or many chats | One result file and original media folders | Exported clock time, UTC fallback |
+| [Facebook Messenger](messenger-import.md) | Numbered `message_1.json` parts from one thread | One or more conversation folders | UTC |
+| [Instagram DMs](instagram-import.md) | Numbered `message_1.json` parts from one thread | One or more conversation folders | Viewing device’s timezone |
+
+Choose all numbered parts of a single conversation together. If the format is ambiguous, select the app that produced the files. Standalone transcripts cannot supply media bytes. Remote links stay links. Playback depends on browser codecs. Keep unrelated data out of WhatsApp ZIPs. Only WhatsApp supports merging into an existing conversation.
+
+Use up to 32 MiB of combined transcript data and 250,000 messages before selection. Standard input ZIPs must fit 1 GiB on disk and expanded, with at most 10,000 entries and 128 MiB per file. HTML, encrypted downloads, ZIP64, split archives, device backups and older flat Instagram arrays are unsupported. Use **Backup & storage** for portable PastChats files.
+
+## Final user test
+
+Use the [unlisted beta](https://pastchats-beta-e7wic9tkwx.pages.dev/) with synthetic chats in a separate browser profile. The URL is publicly accessible. Search exclusion does not restrict access.
+
+1. If testing an update, save an independent backup first. Close every PastChats tab and installed window, reopen the same URL and check that existing folders and bookmarks remain. Never clear the original profile to test a restore.
+2. Follow each of the [four guides](https://pastchats-beta-e7wic9tkwx.pages.dev/guides/). Try a standalone transcript, then a ZIP with media. Review the app, participants, times and warnings. Check that unselected conversations stay out of the library.
+3. Open an image and inspect the media gallery. Search for a distinctive phrase in each conversation, jump to a date and bookmark a message. Close and reopen the workspace offline. Check the same messages, attachments and bookmarks.
+4. Use **Backup & storage** to save the full library. Keep the unencrypted file private. In a second empty profile, load the same beta online once, then restore the file. Verify the count, contents, media and bookmarks for each app. Keep the original library intact.
+5. Report the browser and OS versions, export format, approximate size, steps and expected and actual results. Leave out names, message text, files, private screenshots and backups. Stop testing if data is lost, unexpected content appears or a restore fails.
+
+Maintainers can repeat the automated check with the optional Playwright setup in [backup testing](backup.md). Set `TEST_PAGES_ORIGIN` to the approved beta origin and run `node tests/beta-browser.mjs`. It uses temporary Chrome contexts and generated fixtures. It tests the downloaded workspace offline and compares the full backup with a fresh restore. It does not publish anything.
+
 ## Why a single backup file
 
 A stored WhatsApp ZIP just below 1 GiB can grow when the app adds message and attachment records, bookmarks, the manifest and a header for each media chunk. A similar problem occurs with many small files or repeated merges. A warning alone let users save a conversation they could not export.
 
 The beta keeps one version 1 ZIP. Split sets would require the user to keep every part together and would need complete set verification before restore, safe cancellation across multiple files and a reliable multi-file workflow on phones. A single file retains the existing restore path, checksum coverage, direct writer and atomic database restore.
 
-- The incoming WhatsApp ZIP and its expanded contents remain capped at 1 GiB each and 10,000 entries. Per-file and transcript limits still apply. The chooser shows these limits and a desktop memory observation before a file is selected. It repeats the guidance for large inputs. Browser storage estimates cannot predict memory availability.
+- Each incoming ZIP and its expanded contents remain capped at 1 GiB each and 10,000 entries. Per-file and transcript limits still apply. The chooser shows these limits and a desktop memory observation before a file is selected. It repeats the guidance for large inputs. Browser storage estimates cannot predict memory availability.
 - The stored-only portable file has a separate 2 GiB and 32,768-entry ceiling. Verification still rejects compressed and encrypted payloads, unlisted entries, unexpected layouts, inconsistent lengths, malformed records and checksum failures. Older app builds can reject these larger backups.
 - Before a new import or merge commits, the worker budgets the entire resulting conversation, including its existing messages, every possible bookmark and folder path. Failure aborts the transaction. The check reads earlier messages in bounded pages, so a large merge takes additional time. The check does not run a full backup or reread old media.
 - Back up larger libraries by conversation or folder. The guard applies to one chat at import time. It does not repair pre-beta chats that exceed even the new limits or guarantee enough storage, memory or successful download. Retain originals. See [backup limits and compatibility](backup.md).
 
-## Local validation
+## Original beta preparation checks
 
 | Check | Result |
 | --- | --- |
@@ -64,4 +89,4 @@ The homepage, platform metadata, shared footer, workspace notice and sharing gui
 
 ## Remaining gates
 
-Complete both columns of the [physical device checklist](physical-device-checklist.md), confirm Edge standalone launch and review the unresolved Messenger guide steps from the baseline report. A private staging rollout still requires a confirmed hostname, tester allowlist, working Access rules and explicit approval. Follow the [Pages procedure](cloudflare-pages.md) before any upload. Only use synthetic data.
+Complete both columns of the [physical device checklist](physical-device-checklist.md), confirm Edge standalone launch and check Meta’s menu labels on an actual account. Before wider distribution, confirm the final origin and restore a backup there in a disposable profile. Libraries do not automatically transfer to a new domain. Keep the beta unlisted with noindex and no sitemap until separately approved. Follow the [Pages procedure](cloudflare-pages.md). Use only synthetic data in reports.

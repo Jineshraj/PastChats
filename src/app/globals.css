@@ -49,6 +49,7 @@ button:disabled { opacity:.5; cursor:default }
 .mark svg { grid-area:1/1 }
 .whatsapp { color:#237852; background:#e4f1e7 }
 .telegram { color:#267bab; background:#e0effa }
+.instagram { color:#a13968; background:#fbe6ef }
 .messenger { color:#475ecc; background:#e8eafd }
 .preview-note { margin:18px 0 32px; font-size:14px; color:var(--muted) }
 .publication footer { border-top:1px solid var(--line); padding:26px 0 40px; font-size:14px; color:var(--secondary) }
@@ -56,6 +57,7 @@ button:disabled { opacity:.5; cursor:default }
 .article { padding:68px 0; max-width:940px }
 .article h1 { margin:26px 0; font-size:clamp(42px,5vw,64px); text-wrap:initial }
 .article p:not(.platform-link p),.article ol { max-width:68ch; margin:20px 0 }
+.article code { font:0.9em var(--mono); overflow-wrap:anywhere }
 .article h2 { margin-top:48px }
 .article ol { list-style:decimal; padding-left:1.3em }
 .article li { padding:6px }

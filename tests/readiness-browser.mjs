@@ -41,6 +41,7 @@ async function test() {
   console.log(await browser.version());
   page=await browser.newPage();
   page.setDefaultTimeout(20000);
+  if (engine==="chrome") await page.emulateTimezone("America/New_York");
   page.on("pageerror",e=>issues.push(String(e).slice(0,130)));
   page.on("request",req=>{
     const url=new URL(req.url());
@@ -48,7 +49,7 @@ async function test() {
     if(url.origin!==origin || req.method()!=="GET" || url.search || (engine!=="firefox" && req.postData())) issues.push("Unexpected request "+url.pathname);
   });
   if(mode==="audit") {
-    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/"]) {
+    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/","/messenger/","/instagram/","/guides/instagram/"]) {
       const response=await page.goto(origin+path);
       if (staging) assert.match(response.headers()["x-robots-tag"],/noindex/);
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
@@ -164,6 +165,8 @@ async function test() {
   await checkTelegram(page,click,mode==="audit"?audit:null);
   const {checkMessenger}=await import("./messenger-browser.mjs");
   await checkMessenger(page,click,mode==="audit"?audit:null);
+  const {checkInstagram}=await import("./instagram-browser.mjs");
+  await checkInstagram(page,click,mode==="audit"?audit:null);
   await page.setViewport({width:360,height:740});
   await page.waitForSelector(".expand",{visible:true});
   if(process.argv.includes("--screenshots")) await page.screenshot({path:".cache/readiness/chat.png"});

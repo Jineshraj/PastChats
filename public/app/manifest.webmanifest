@@ -2,7 +2,7 @@
   "name": "PastChats — Chat Archive Library",
   "short_name": "PastChats",
   "id": "/app/",
-  "description": "Read and search WhatsApp chat exports in a local browser library.",
+  "description": "Read and search WhatsApp, Telegram, Messenger and Instagram chat exports in a local browser library.",
   "start_url": "/app/",
   "scope": "/app/",
   "display": "standalone",

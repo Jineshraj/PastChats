@@ -31,7 +31,16 @@ test("staging keeps the workspace policy and excludes every page from indexing",
 });
 test("public pages have distinct titles, canonical URLs and sitemap entries", {skip: !built}, async () => {
   const sitemap = await readFile("out/sitemap.xml","utf8");
-  const paths = ["/","/guides/",...["whatsapp","telegram","messenger"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];
+  const paths = ["/","/guides/",...["whatsapp","telegram","messenger","instagram"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];
+  const manifest=JSON.parse(await readFile("out/app/manifest.webmanifest","utf8"));
+  for(const name of ["WhatsApp","Telegram","Messenger","Instagram"]) {
+    assert.ok(manifest.description.includes(name));
+    const guide=await readFile("out/guides/"+name.toLowerCase()+"/index.html","utf8");
+    assert.ok(guide.includes(name==="WhatsApp"?"UTF-8 TXT":name==="Telegram"?"result.json":"message_1.json"));
+    assert.match(guide,/32 MiB/);
+    assert.match(guide,/1 GiB/);
+    assert.ok(guide.includes("/app/#"+name.toLowerCase()));
+  }
   const titles = new Set();
   const descriptions=new Set();
   const robots=await readFile("out/robots.txt","utf8");

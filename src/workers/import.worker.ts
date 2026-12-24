@@ -1,4 +1,4 @@
-import { openMessenger, isMessenger, messengerEntries } from "@/core/parsers/messenger";
+import { openMeta, isMeta, metaFormats } from "@/core/parsers/meta";
 import { jsonReader, type StructuredChat, type StructuredSource } from "@/core/parsers/structured";
 import type { Platform } from "@/core/platforms";
 import { openTelegram, telegramEntries } from "@/core/parsers/telegram";
@@ -77,39 +77,40 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       const parts=[file,...(data.parts??[])];
       inputBytes=parts.reduce((n,f)=>n+f.size,0);
       if (parts.length>1 && parts.some(f=>!/^message_[1-9]\d*\.json$/i.test(f.name)))
-        throw new ArchiveError("Only Messenger JSON parts can be selected together. Choose one ZIP, TXT or Telegram JSON at a time.");
+        throw new ArchiveError("Only Messenger or Instagram JSON parts can be selected together. Choose one ZIP, TXT or Telegram JSON at a time.");
       if (/\.pastchats\.zip$/i.test(file.name)) throw new ArchiveError("Choose Backup & storage to restore a PastChats backup.");
       if (/\.zip$/i.test(data.file.name)) {
         progress(0, "Checking ZIP");
         archive=await inspectZip(file,controller.signal);
       }
       if (archive) {
-        const formats:Platform[]=[];
-        if (messengerEntries(archive).length) formats.push("messenger");
+        const formats:Platform[]=metaFormats(archive);
         if (telegramEntries(archive).length) formats.push("telegram");
         if (archive.entries.some(entry=>/(?:^|\/)(?:_?chat|whatsapp[^/]*)\.txt$/i.test(cleanPath(entry.filename)))) formats.push("whatsapp");
         if (formats.length>1 && !data.format) return send({type:"mixed",formats});
         const format=data.format ?? formats[0];
-        if (format==="messenger") source=await openMessenger(parts,controller.signal,archive,undefined,progress);
+        if (format==="messenger" || format==="instagram") source=await openMeta(parts,controller.signal,format,archive,undefined,progress);
         else if (format==="telegram") source=await openTelegram(file,controller.signal,archive);
         else if (!format && archive.entries.some(e=>/(?:^|\/)(?:message_\d+\.html?|messages\/)/i.test(cleanPath(e.filename))))
-          throw new ArchiveError("No supported Messenger message_1.json found. HTML, media-only ZIPs and encrypted storage downloads are unsupported.");
+          throw new ArchiveError("No supported Messenger or Instagram message_1.json found. HTML, media-only ZIPs and encrypted storage downloads are unsupported.");
       } else if (/\.json$/i.test(file.name)) {
         progress(0,"Reading JSON");
         if (inputBytes>transcriptLimit) throw new ArchiveError("JSON exceeds 32 MiB in total. Choose fewer messages.");
+        const selected=data.format==="instagram" || data.format==="messenger"?data.format:undefined;
         if (parts.length>1 || /^message_\d+\.json$/i.test(file.name))
-          source=await openMessenger(parts,controller.signal,undefined,undefined,progress);
+          source=await openMeta(parts,controller.signal,selected,undefined,undefined,progress);
         else {
           const data=await jsonReader()(file).catch(error=>{
             if (error instanceof ArchiveError) throw error;
-            throw new ArchiveError("Invalid UTF-8 JSON. Choose Telegram result.json or Messenger message_1.json.");
+            throw new ArchiveError("Invalid UTF-8 JSON. Choose Telegram result.json or Messenger or Instagram message_1.json.");
           });
-          if (isMessenger(data)) source=await openMessenger(parts,controller.signal,undefined,data,progress);
+          if (isMeta(data)) source=await openMeta(parts,controller.signal,selected,undefined,data,progress);
           else if (/^result\.json$/i.test(file.name) || (data && typeof data==="object" &&
             ("chats" in data || "left_chats" in data || ("name" in data && "messages" in data))))
             source=await openTelegram(file,controller.signal,undefined,data);
-          else throw new ArchiveError("Unsupported JSON. Choose Telegram result.json or standard Messenger message_1.json.");
+          else throw new ArchiveError("Unsupported JSON. Choose Telegram result.json or standard Messenger or Instagram message_1.json.");
         }
+        if (!source) return send({type:"mixed",formats:["messenger","instagram"]});
       }
       if (source) {
         if (source.catalog.length>1) send({type:"catalog",platform:source.platform,chats:source.catalog});
@@ -120,7 +121,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       if (archive) {
         zip=await readWhatsAppZip(archive,data.order,controller.signal,progress);
       } else {
-        if (!/\.txt$/i.test(file.name)) throw new ArchiveError("Choose WhatsApp TXT, Telegram JSON, Messenger JSON or a ZIP export.");
+        if (!/\.txt$/i.test(file.name)) throw new ArchiveError("Choose WhatsApp TXT, Telegram, Messenger or Instagram JSON or a ZIP export.");
         if (file.size>transcriptLimit) throw new ArchiveError("TXT exceeds 32 MiB. Choose a smaller transcript.");
       }
       parsed = zip ?? await parseWhatsApp(data.file, data.order, progress,messageLimit);
@@ -166,7 +167,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       data.type==="read" && err instanceof RangeError ? "Transcript exceeds the 250,000 message limit. Choose a smaller export." :
       err instanceof Error && err.name === "QuotaExceededError"
         ? "Not enough browser storage. Free some space and try again."
-        : data.type === "read" ? "Could not read this file. Choose WhatsApp TXT, Telegram JSON, Messenger JSON or a supported ZIP."
+        : data.type === "read" ? "Could not read this file. Choose WhatsApp TXT, Telegram, Messenger or Instagram JSON or a supported ZIP."
         : "Could not save this conversation. Check the destination folder and available browser storage.";
     send({ type:"failed", reason, retrySelection:data.type==="select" });
   } finally {

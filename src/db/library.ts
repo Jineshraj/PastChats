@@ -29,6 +29,16 @@ class ArchiveDB extends Dexie {
       files: "[conversationId+index]",
     });
     this.version(4).stores({ bookmarks: "[conversationId+sequence]", searchPages:"[conversationId+start]" });
+    // Older libraries predate new platform roots. Add only missing rows in
+    // one serialized transaction, without a version bump or rewriting chats.
+    this.on("ready", async () => {
+      const roots=initialFolders();
+      await this.transaction("rw",this.folders,async()=>{
+        const existing=await this.folders.bulkGet(roots.map(r=>r.id));
+        const missing=roots.filter((_,i)=>!existing[i]);
+        if (missing.length) await this.folders.bulkAdd(missing);
+      });
+    },true);
     this.on("populate", tx => tx.table("folders").bulkAdd(initialFolders()));
   }
 }

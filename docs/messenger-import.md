@@ -1,6 +1,6 @@
 # Facebook Messenger exports
 
-Messenger is available in the local build. The deployed beta currently includes WhatsApp and Telegram. The static guide route for this build is `/guides/messenger/`.
+See the [Messenger export guide](https://pastchats-beta-e7wic9tkwx.pages.dev/guides/messenger/) or [compare supported formats](beta.md).
 
 ## Export and import
 
@@ -8,7 +8,7 @@ Messenger is available in the local build. The deployed beta currently includes 
 2. Create an export to your device. Select Messages, a date range, media quality and JSON. Leave unrelated categories unchecked. Keep all downloaded files privately. A standard export may omit encrypted conversations.
 3. For one conversation, select `message_1.json` and all its numbered parts at once. Use the files from a single thread directory. Standalone JSON has references to media, without the file bytes.
 4. For attachments or multiple threads, select a standard ZIP containing the original directory layout. A typical path is `your_facebook_activity/messages/inbox/<thread>/message_1.json`. Older layouts can begin with `messages/`. See the [Messenger file layout and encoding examples](https://getverity.report/blog/how-to-read-facebook-messenger-message-1-json).
-5. In **Import chat**, pick the file or files. For a collection, check the desired conversations and choose **Preview**. Review times in UTC, the selection count, warnings and estimated storage. If legacy encoding was detected, expand the samples and switch **Repair legacy text encoding** off to compare with the input. The selected representation is saved.
+5. In **Import chat**, pick the file or files. Select Messenger if asked which app created the export. For a collection, check the desired conversations and choose **Preview**. Review times in UTC, the selection count, warnings and estimated storage. If legacy encoding was detected, expand the samples and switch **Repair legacy text encoding** off to compare with the input. The selected representation is saved.
 6. Choose a Messenger destination and confirm. Reimporting creates separate conversations. The original export remains your source of truth. Browser storage can be erased. Save independent copies privately. Portable backups are unencrypted.
 
 ## Data boundaries and limits
@@ -26,4 +26,4 @@ Messenger is available in the local build. The deployed beta currently includes 
 
 HTML, account-only JSON, secure storage downloads with a different schema, encrypted or split ZIP volumes, unsupported directory layouts and multiple ZIP files selected at once are outside this importer. It does not combine different downloads automatically. Interactive effects, full edit history and all custom event types are not reproduced. No account credentials or decryption keys are needed.
 
-The synthetic tests in `tests/messenger.test.mjs` cover legacy text, ordering, media boundaries, bookmarks, backup restore, quota rollback and large histories. Run `npm test` after a local build. The [browser readiness checks](release-readiness.md) run WhatsApp, Telegram and Messenger in one temporary profile. They use generated data from `tests/messenger-fixture.mjs`. Avoid placing a real export in this repository.
+The synthetic tests in `tests/messenger.test.mjs` cover legacy text, ordering, media boundaries, bookmarks, backup restore, quota rollback and large histories. Run `npm test` after a local build. The [browser readiness checks](release-readiness.md) run WhatsApp, Telegram, Messenger and Instagram in one temporary profile. They use generated data from `tests/messenger-fixture.mjs`. Avoid placing a real export in this repository.

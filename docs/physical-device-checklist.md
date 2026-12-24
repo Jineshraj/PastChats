@@ -45,6 +45,11 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 - [ ] In the Messenger test build, use synthetic numbered JSON files from one thread. Confirm the mobile file picker allows multiple files, or try a single ZIP. Check UTC dates, original and repaired text, reactions and participant names.
 - [ ] Choose two Messenger conversations from a synthetic ZIP. Leave a third unchecked. Check that only the chosen chats and referenced files appear. Reopen offline, then verify bookmarks and reactions on restore in a disposable profile.
 
+## Instagram
+
+- [ ] In a disposable profile, check that existing chats survive the update and Instagram appears once. Select two numbered parts from one synthetic thread. Choose Instagram if asked. Confirm the message count and original text option.
+- [ ] Select a single thread from a multi-chat ZIP. Check media, links, reactions, a local midnight boundary and a date jump. Confirm the unselected thread is absent. Test search, saving a bookmark, offline reload and portable restore on both devices.
+
 ## Offline, resource pressure and updates
 
 - [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Public guides need connectivity.

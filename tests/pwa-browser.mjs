@@ -65,7 +65,8 @@ try {
     const r=indexedDB.open("PastChatsDB");
     r.onsuccess=()=>{resolve(r.result.version);r.result.close();};
   })),40);
-  console.log("v1 to v4 migration retained nested conversation");
+  await page.waitForFunction(()=>document.querySelector(".rail")?.innerText.includes("Instagram"));
+  console.log("v1 to v4 migration retained nested conversation and added Instagram");
   await page.locator(".rail-actions button").first().click();
   await page.locator('input[type=file]').setInputFiles("tests/fixtures/android.txt");
   await page.locator(".import-dialog .primary").click();

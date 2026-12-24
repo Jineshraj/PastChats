@@ -1,3 +1,4 @@
+import { localDay, localStamp } from "@/core/time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronLeft, ChevronRight, ListFilter, Search, X } from "lucide-react";
 import { pathTo, subtree, type Conversation, type Item } from "@/core/library";
@@ -23,9 +24,9 @@ function hitAt(hits:Hits[], index:number):[string,number] {
   throw Error("Missing result");
 }
 
-function Results({ hits, offset, total, query, choose, marks, names }: {
+function Results({ hits, offset, total, query, choose, marks, names, localIds }: {
   hits:Hits[]; offset:number; total:number; query:string; choose:(n:number)=>void;
-  marks:Marks; names:Map<string,string>;
+  marks:Marks; localIds:Set<string>; names:Map<string,string>;
 }) {
   const [rows,setRows] = useState<SavedMessage[]>([]);
   const [error,setError] = useState("");
@@ -47,7 +48,7 @@ function Results({ hits, offset, total, query, choose, marks, names }: {
       const marked = !!marks.get(id)?.has(row.sequence);
       return <div className="find-result" key={id+":"+row.sequence}>
         <button onClick={()=>choose(offset+i)}>
-          <small><bdi>{names.get(id)}</bdi> · {row.sender ?? (row.type==="system" ? "System" : "Unrecognized")} · {row.originalTimestamp}</small>
+          <small><bdi>{names.get(id)}</bdi> · {row.sender ?? (row.type==="system" ? "System" : "Unrecognized")} · {localIds.has(id) && row.timestamp!==null?localStamp(row.timestamp):row.originalTimestamp}</small>
           <bdi><Highlight text={row.text} query={query} snippet/></bdi>
         </button>
         <button title={marked ? "Remove bookmark" : "Bookmark message"} aria-pressed={marked}
@@ -68,7 +69,7 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
   const [open,setOpen] = useState(true);
   const [jumpDate,setJumpDate] = useState(()=>{
     const chat = items.find(i=>i.id===initialScope);
-    return chat?.kind==="conversation" && chat.summary?.start!=null ? day(chat.summary.start) : "";
+    return chat?.kind==="conversation" && chat.summary?.start!=null ? (chat.platform==="instagram"?localDay:day)(chat.summary.start) : "";
   });
   const selected = useRef<[string,number] | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -82,11 +83,13 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
     return { conversations,participants,names };
   },[scope,items]);
   const summary = conversations[0]?.summary;
+  const calendarDay=conversations[0]?.platform==="instagram"?localDay:day;
+  const localIds=useMemo(()=>new Set(conversations.filter(c=>c.platform==="instagram").map(c=>c.id)),[conversations]);
   const invalid = !!(from && to && from>to);
   const active = !invalid && (query || kind || sender || from || to || saved);
   const key = active ? JSON.stringify({
     filters, jump,
-    chats:conversations.map(c=>({id:c.id,count:c.summary!.count,
+    chats:conversations.map(c=>({id:c.id,count:c.summary!.count,local:localIds.has(c.id),
       saved:saved ? Array.from(marks.get(c.id) ?? []) : undefined})),
   } satisfies Omit<SearchRequest,"token">) : "";
   const state = useSearch(worker,key);
@@ -146,10 +149,10 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
       </div>
       {jump ? <>
         <p>Go to the first message on or after this date.</p>
-        <label>Date<input type="date" value={jumpDate} min={summary?.start!=null?day(summary.start):undefined}
-          max={summary?.end!=null?day(summary.end):undefined} onChange={e=>{setJumpDate(e.target.value); setFilters(emptyFilters);}}/></label>
+        <label>Date<input type="date" value={jumpDate} min={summary?.start!=null?calendarDay(summary.start):undefined}
+          max={summary?.end!=null?calendarDay(summary.end):undefined} onChange={e=>{setJumpDate(e.target.value); setFilters(emptyFilters);}}/></label>
         <button className="btn primary" disabled={!jumpDate || summary?.start==null || summary.end==null ||
-          jumpDate<day(summary.start) || jumpDate>day(summary.end)}
+          jumpDate<calendarDay(summary.start) || jumpDate>calendarDay(summary.end)}
           onClick={()=>change({from:jumpDate})}>Jump to date</button>
         <span role="status">{status}</span>
       </> : <>
@@ -191,7 +194,7 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
         </div>
       </>}
     </div>
-    {!jump && hits && total>0 && <Results key={offset} hits={hits} total={total} offset={offset} marks={marks}
+    {!jump && hits && total>0 && <Results localIds={localIds} key={offset} hits={hits} total={total} offset={offset} marks={marks}
       query={query} names={names} choose={choose}/>}
   </dialog>;
 }

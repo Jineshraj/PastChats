@@ -1,6 +1,6 @@
 # PastChats
 
-PastChats is a browser-local conversation library. Import [Messenger JSON parts and ZIPs](docs/messenger-import.md), [Telegram Desktop JSON and ZIPs](docs/telegram-import.md) or WhatsApp TXT and ZIP exports from Android and iPhone. Search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
+PastChats is a browser-local conversation library. Import [Instagram DMs](docs/instagram-import.md), [Messenger JSON parts and ZIPs](docs/messenger-import.md), [Telegram Desktop JSON and ZIPs](docs/telegram-import.md) or WhatsApp TXT and ZIP exports from Android and iPhone. Search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
 
 ## Run locally
 
@@ -38,7 +38,7 @@ For the unlisted public beta, set `SITE_URL` to the assigned HTTPS origin and us
 
 ## v0.1.0 beta
 
-See the [beta notes and privacy review](docs/beta.md), [physical Android and iPhone checklist](docs/physical-device-checklist.md), [staging procedure](docs/cloudflare-pages.md) and [Milestone 6 baseline](docs/release-readiness.md). The deployed beta supports WhatsApp and Telegram Desktop. The local build adds Messenger exports, pending deployment approval. HTML imports remain unavailable.
+See the [beta notes and privacy review](docs/beta.md), [physical Android and iPhone checklist](docs/physical-device-checklist.md), [staging procedure](docs/cloudflare-pages.md) and [Milestone 6 baseline](docs/release-readiness.md). The [unlisted beta](https://pastchats-beta-e7wic9tkwx.pages.dev/) supports WhatsApp TXT, Telegram Desktop JSON, Facebook Messenger JSON, Instagram DM JSON and standard ZIP archives with those transcripts and local media. HTML imports remain unavailable. Search indexing is disabled. Anyone with the URL can access the site.
 
 **Browser storage is disposable.** Clearing site data, eviction or changing browser profiles can remove access. Keep originals separately. Portable backups are unencrypted and can contain all messages and media. Each new import and merge checks capacity for one conversation. Back up larger libraries in smaller scopes. See [format limits](docs/backup.md) for older chats and device constraints.
 

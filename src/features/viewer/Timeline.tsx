@@ -1,3 +1,4 @@
+import { localClock, localDate, localStamp, localDay } from "@/core/time";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowDownToLine, ArrowUpToLine, BookOpen, Copy, Share2, Minus, Plus, MessagesSquare, TriangleAlert, X } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -58,12 +59,12 @@ function MessageRow({ row, platform, perspective, color, marked, selected, selec
   const mine = row.sender && row.sender === perspective;
   const text = row.attachments && platform==="whatsapp" && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
   return <>
-    {row.startsDay && row.timestamp !== null && <div className="day-label"><span>{displayDate.format(row.timestamp)}</span></div>}
+    {row.startsDay && row.timestamp !== null && <div className="day-label"><span>{(platform==="instagram"?localDate:displayDate).format(row.timestamp)}</span></div>}
     <article className={row.type + (mine ? " mine" : "")} title={row.originalTimestamp || "Unrecognized entry"}>
       <div className="message-info">
         {row.type === "unknown" ? <><TriangleAlert/>Unrecognized · line {row.line}</> :
           <><bdi className={"sender sender-" + color}>{row.sender || "System"}</bdi>
-          <time>{clock.format(row.timestamp!)}</time></>}
+          <time>{(platform==="instagram"?localClock:clock).format(row.timestamp!)}</time></>}
         <div className="message-actions">
           {marked && <button title="Remove bookmark" aria-pressed="true" onClick={bookmark}><Bookmark fill="currentColor"/></button>}
           {selecting && <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
@@ -99,7 +100,7 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
           return <button key={name} aria-pressed={tab === name} onClick={()=>setTab(name)}><Icon/>{name}</button>;
         })}
       </nav>
-      <Health summary={summary} imports={conversation.imports}/>
+      <Health local={conversation.platform==="instagram"} summary={summary} imports={conversation.imports}/>
     </div>
     {tab === "Chat" ? <Messages conversation={conversation} summary={summary} {...tools}/> :
       summary.report ? <Gallery key={tab} id={conversation.id} group={tab} count={summary.report.groups[tab]}/> :
@@ -109,6 +110,7 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
 
 function Messages({ conversation, summary, marks, target, jump }: { conversation:Conversation; summary:ImportSummary } & Tools) {
   const { id, perspective } = conversation;
+  const local=conversation.platform==="instagram";
   const scroll = useRef<HTMLDivElement>(null);
   const actions=useRef<MessageActions>(null);
   const [focus,setFocus]=useState(false);
@@ -175,15 +177,23 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
 
   useEffect(() => {
     let ignore = false;
-    loadMessages(id, first, end).then(result => {
+    // Look back one row to determine the local day at a virtual page boundary.
+    const start=local?Math.max(first-1,0):first;
+    loadMessages(id, start, end).then(result => {
       if (ignore) return;
-      if (result.length !== end - first) throw Error("Incomplete range");
-      setRows(result);
+      if (result.length !== end - start) throw Error("Incomplete range");
+      if (local) for (let i=first-start;i<result.length;i++) {
+        const row=result[i], previous=result[i-1]?.timestamp;
+        if (row.timestamp===null) continue;
+        row.startsDay=previous==null || localDay(previous)!==localDay(row.timestamp);
+        row.originalTimestamp=localStamp(row.timestamp);
+      }
+      setRows(result.slice(first-start));
     }).catch(() => {
       if (!ignore) setError("Could not read this part of the conversation.");
     });
     return () => { ignore = true; };
-  }, [id, first, end, retry]);
+  }, [id, first, end, retry, local]);
 
   return <>
     <div className={"chat-tools flex items-center gap-2"+(focus?" reading":"")}>

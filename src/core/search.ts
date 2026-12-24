@@ -1,3 +1,4 @@
+import { midnight } from "./time.ts";
 import type { ArchiveMessage } from "./archive.ts";
 
 export const kinds = {
@@ -10,7 +11,7 @@ export type Filters = {
 export const emptyFilters: Filters = { query:"", sender:"", from:"", to:"", kind:"" };
 export type SearchRequest = {
   token: number;
-  chats: { id: string; count: number; saved?: number[] }[];
+  chats: { id: string; count: number; local?: boolean; saved?: number[] }[];
   filters: Filters;
   jump: boolean;
 };
@@ -63,10 +64,10 @@ export function unpackPage(start:number,packed:string) {
   return indexRows(rows.map(([text,time,sender,mask],i)=>({text,time,sender,mask,sequence:start+i})));
 }
 
-export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters, saved?: Set<number>) {
+export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters, saved?: Set<number>, local=false) {
   const { query, sender, kind, from, to } = filters;
-  const start = from ? Date.parse(from) : -Infinity;
-  const end = to ? Date.parse(to) + 86400000 : Infinity;
+  const start = from ? midnight(from,local) : -Infinity;
+  const end = to ? midnight(to,local,true) : Infinity;
   const needle = fold(query);
   const hits: number[] = [];
   let blocks = -1;

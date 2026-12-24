@@ -79,7 +79,7 @@ Static checks covered all eight public URLs, distinct titles and descriptions, o
 
 Chrome navigation and resource timing supplied encoded body sizes on loopback after fonts settled. Home fell by 66.9%. Network compression, caching, real-device timing, Core Web Vitals and indexing on the final domain remain unmeasured.
 
-Checked the [WhatsApp export guidance](https://faq.whatsapp.com/1180414079177245/) and Telegram's [export documentation](https://core.telegram.org/import-export) and [chat export instructions](https://telegram.org/blog/export-and-more). The [Meta help page](https://www.facebook.com/help/212802592074644) blocked automated access. No personal accounts were used. **Only WhatsApp TXT and ZIP chat imports are supported.** Telegram and Messenger folders and export guides help organize external copies. JSON and HTML chat imports remain unavailable. PastChats portable files use the separate restore flow.
+Checked the [WhatsApp export guidance](https://faq.whatsapp.com/1180414079177245/) and Telegram's [export documentation](https://core.telegram.org/import-export) and [chat export instructions](https://telegram.org/blog/export-and-more). The [Meta help page](https://www.facebook.com/help/212802592074644) blocked automated access. No personal accounts were used. At Milestone 6 only WhatsApp TXT and ZIP imports worked. The [current compatibility table](beta.md) covers the subsequent Telegram, Messenger and Instagram releases. PastChats portable files use the separate restore flow.
 
 ## Reproduction
 

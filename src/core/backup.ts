@@ -68,7 +68,7 @@ export function checkManifest(m:Manifest) {
     const s=c.summary;
     check(bookmarks<=(s?.count ?? 0));
     if (s!==undefined) {
-      if (s.roster!==undefined) check(c.platform==="messenger" && strings(s.roster));
+      if (s.roster!==undefined) check((c.platform==="messenger" || c.platform==="instagram") && strings(s.roster));
       check(s && number(s.count) && s.count>0 && s.count<=5000000 && date(s.start) && date(s.end) &&
         s.start!<=s.end! && strings(s.participants) && strings(s.warnings) && number(s.unknown) && number(s.system) &&
         ["DMY","MDY","YMD"].includes(s.order) && (s.report?.transcript===undefined || text(s.report.transcript)));

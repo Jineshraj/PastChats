@@ -15,9 +15,9 @@ function fixture() {
   return { rows, folder, nested, chat, create };
 }
 
-test("empty library starts with three protected platform folders", () => {
+test("empty library starts with four protected platform folders", () => {
   const rows = initialFolders();
-  assert.deepEqual(rows.map(r => r.name), ["WhatsApp", "Telegram", "Messenger"]);
+  assert.deepEqual(rows.map(r => r.name), ["WhatsApp", "Telegram", "Messenger", "Instagram"]);
   for (const type of ["delete","rename","move"]) {
     assert.throws(() => planChange(rows, { type, id:"whatsapp" }), /protected/);
   }

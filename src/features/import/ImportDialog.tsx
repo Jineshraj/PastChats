@@ -1,3 +1,4 @@
+import { localDate, localStamp, localZone } from "@/core/time";
 import { useEffect, useRef, useState } from "react";
 import { FileText, LockKeyhole, TriangleAlert, Upload, X } from "lucide-react";
 import { pathTo, type Item } from "@/core/library";
@@ -11,14 +12,14 @@ import { bytes, type Report } from "@/core/archive";
 type Props = { items: Item[]; destination: string; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
-function PreviewDetails({ preview: p }: { preview: Preview }) {
+function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean }) {
   const [limit,setLimit]=useState(100);
   return <div className="import-results grid gap-3">
     <div className="stats">
       <div><span>Messages</span><strong>{p.count.toLocaleString()}</strong></div>
       <div><span>Participants</span><strong>{p.participants.length}</strong></div>
       <div><span>Date range</span><strong>{p.start !== null && p.end !== null
-        ? displayDate.formatRange(p.start, p.end) : "Unavailable"}</strong></div>
+        ? (local?localDate:displayDate).formatRange(p.start, p.end) : "Unavailable"}</strong></div>
     </div>
     {p.warnings.length > 0 && <div className="import-warnings" role="status">
       {p.warnings.map(w => <p key={w}><TriangleAlert/>{w}</p>)}
@@ -32,7 +33,7 @@ function PreviewDetails({ preview: p }: { preview: Preview }) {
     </details>}
     {!!p.samples.length && <div className="samples">
       {p.samples.map((m,i) => <div key={i}>
-        <span>{m.timestamp === null ? "Unrecognized" : m.originalTimestamp}</span>
+        <span>{m.timestamp === null ? "Unrecognized" : local?localStamp(m.timestamp):m.originalTimestamp}</span>
         <p dir="auto"><strong>{m.sender || (m.timestamp === null ? "" : "System")} </strong>{m.text}</p>
       </div>)}
     </div>}
@@ -111,7 +112,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     setError("");
     setPercent(0);
     setStage("Opening file");
-    if (!/\.(txt|zip|json)$/i.test(input.name) || !input.size) return fail("Choose a WhatsApp TXT, Telegram or Messenger JSON, or one ZIP. HTML is unsupported.");
+    if (!/\.(txt|zip|json)$/i.test(input.name) || !input.size) return fail("Choose a WhatsApp TXT, Telegram, Messenger or Instagram JSON, or one ZIP. HTML is unsupported.");
     setStatus("reading");
     const unavailable = () => fail("Import worker unavailable. Reopen the library and try again.");
     try {
@@ -182,9 +183,9 @@ export function ImportDialog({ items, destination, close, done }: Props) {
       <div className="import-body grid gap-3">
         <label className={"file-picker"+(file?" picked":"")}>
           {file ? <FileText/> : <Upload/>}
-          <strong>{parts.length?(parts.length+1)+" Messenger parts":file?.name ?? "Choose a chat export"}</strong>
-          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : "WhatsApp · Telegram · Messenger"}</p>
-          <input aria-label="Chat export or Messenger JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
+          <strong>{parts.length?(parts.length+1)+" JSON parts":file?.name ?? "Choose a chat export"}</strong>
+          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
+          <input aria-label="Chat export or numbered JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
             onChange={e => {
               const [selected,...extra]=Array.from(e.target.files??[]);
               if (!selected) return;
@@ -200,21 +201,22 @@ export function ImportDialog({ items, destination, close, done }: Props) {
           <p className="memory-warning">Large files can exhaust memory. A 1 GiB test used about 1.8 GiB of browser memory. On phones, try exporting without media.</p>}
         {(!file || error || (file && bytesChosen>=16*1024**2)) && <details className="import-limits">
           <summary>File limits and supported formats</summary>
-          <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. Choose WhatsApp TXT, Telegram result.json or Messenger message_1.json and its numbered parts together. For media, use one ZIP with the original folders. HTML and separate encrypted storage downloads are unsupported.</p>
+          <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. Choose WhatsApp TXT, Telegram result.json or Messenger or Instagram message_1.json and its numbered parts together. For media, use one ZIP with the original folders. HTML and separate encrypted storage downloads are unsupported.</p>
         </details>}
         {error && <p role="alert">{error}</p>}
         {mixed.length>0 && file && <div className="grid gap-2">
-          <strong>Which app created this ZIP?</strong>
-          <p>More than one transcript type was found. WhatsApp keeps all other files in the ZIP, including unrelated data.</p>
+          <strong>Which app created this export?</strong>
+          {mixed.includes("whatsapp")?<p>WhatsApp keeps all other files in the ZIP, including unrelated data.</p>:
+            <p>These apps can use the same file names and message format.</p>}
           <div className="flex gap-2 flex-wrap">
-            {mixed.map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto","",kind)}>{platforms[kind]}</button>)}
+            {mixed.map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto","",kind,parts)}>{platforms[kind]}</button>)}
           </div>
         </div>}
-        {preview && <PreviewDetails preview={preview}/>}
+        {preview && <PreviewDetails preview={preview} local={platform==="instagram"}/>}
         {picking && <ChatPicker platform={platform} chats={catalog} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
         {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
           onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
-        {platform==="messenger" && preview && <p>Times shown in UTC. Each import creates new conversations.</p>}
+        {(platform==="messenger" || platform==="instagram") && preview && <p>Times shown in {platform==="instagram"?localZone:"UTC"}. Each import creates new conversations.</p>}
         {catalog && preview && <div className="flex items-center justify-between">
           <strong>{batchCount} selected</strong>
           <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>

@@ -1,4 +1,4 @@
-import { Archive, ArrowRight, ArrowUpRight, LockKeyhole, MessageCircle, Phone, Send, Zap } from "lucide-react";
+import { Archive, Camera, ArrowRight, ArrowUpRight, LockKeyhole, MessageCircle, Phone, Send, Zap } from "lucide-react";
 import { platformIds, platforms, type Platform } from "@/core/platforms";
 import { guides } from "./guides";
 
@@ -27,14 +27,14 @@ export function Publication({ children }: { children: React.ReactNode }) {
 
 export function Mark({ id }: { id: Platform }) {
   return <span className={`mark ${id}`} aria-hidden>
-    {id === "telegram" ? <Send size={23} fill="currentColor"/> :
+    {id === "instagram" ? <Camera size={25}/> : id === "telegram" ? <Send size={23} fill="currentColor"/> :
       <><MessageCircle size={28} fill={id === "messenger" ? "currentColor" : "none"}/>
         {id === "whatsapp" ? <Phone size={12} fill="currentColor"/> : <Zap size={16} color="#fbfaf8" fill="#fbfaf8"/>}</>}
   </span>;
 }
 
 export function Platforms({ index = false }: { index?: boolean }) {
-  return <div className="platform-list grid md:grid-cols-3">
+  return <div className="platform-list grid sm:grid-cols-2 lg:grid-cols-4">
     {platformIds.map(id => <a className="platform-link" key={id} href={index ? `/guides/${id}/` : `/${id}/`}>
       <Mark id={id}/>
       <div className="grow"><strong>{platforms[id]}</strong><p>{guides[id].format}</p></div>

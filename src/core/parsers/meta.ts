@@ -1,3 +1,4 @@
+import { platforms } from "../platforms.ts";
 import { ArchiveError, addLinks, assetFor, basename, cleanPath, omittedAsset, type ArchiveMessage, type Asset } from "../archive.ts";
 import { extract, messageLimit, readAsset, transcriptLimit, type ChatZip } from "../zip.ts";
 import { collection, jsonReader, type StructuredChat } from "./structured.ts";
@@ -9,7 +10,7 @@ type Thread={dir:string; parts:Part[]; count:number};
 const object=(v:unknown):v is Dict=>!!v && typeof v==="object" && !Array.isArray(v);
 const str=(v:unknown)=>typeof v==="string"?v:"";
 const partName=/^message_([1-9]\d{0,5})\.json$/i;
-const unsupported=()=>new ArchiveError("Choose Messenger message_1.json, numbered JSON parts or a messages ZIP. HTML and separate encrypted storage downloads are unsupported.");
+const unsupported=()=>new ArchiveError("Choose Messenger or Instagram message_1.json, numbered JSON parts or a messages ZIP. HTML and separate encrypted storage downloads are unsupported.");
 const decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
 
 // Some legacy exports escaped each UTF-8 byte as a Latin-1 character.
@@ -22,7 +23,23 @@ export function repairLegacy(value:string) {
   });
 }
 
-export function messengerEntries(zip:ChatZip) {
+export type MetaPlatform="messenger"|"instagram";
+const mediaFields=[["photos","image"],["videos","video"],["audio_files","audio"],["files","document"],["gifs","image"]] as const;
+
+// The message schema and filenames overlap. Never infer an app from free
+// text or a shared URL. A wrapper hint is weaker than a named activity root.
+function activity(path:string):MetaPlatform|undefined {
+  if (/(?:^|\/)your_instagram_activity\/messages\//i.test(path)) return "instagram";
+  if (/(?:^|\/)your_facebook_activity\/messages\//i.test(path)) return "messenger";
+}
+function origin(entry:Entry) {
+  const path=cleanPath(entry.filename);
+  const wrapper=path.split("/")[0];
+  return activity(path) ?? (/^instagram(?:$|[-_])/i.test(wrapper)?"instagram":
+    /^facebook(?:$|[-_])/i.test(wrapper)?"messenger":undefined);
+}
+
+function metaEntries(zip:ChatZip) {
   // Recognize a normal account layout or a repacked thread folder. Never
   // scan arbitrary account JSON, even if it contains a messages property.
   const standard:Entry[]=[], standalone:Entry[]=[];
@@ -30,7 +47,6 @@ export function messengerEntries(zip:ChatZip) {
     const path=cleanPath(e.filename);
     if (!partName.test(basename(path))) continue;
     const dirs=path.split("/").slice(0,-1);
-    if (dirs.some(d=>/^instagram(?:$|[-_])/i.test(d))) continue;
     if (/(?:^|\/)(?:inbox|archived_threads|filtered_threads|message_requests|other_threads|spam)\/[^/]+\/message_\d+\.json$/i.test(path))
       standard.push(e);
     else if (dirs.length<=2 && !dirs.some(d=>/^(?:files|photos|videos|audio_files|lists|profile_pictures|personal_information|contacts|posts)$/i.test(d)))
@@ -38,43 +54,72 @@ export function messengerEntries(zip:ChatZip) {
   }
   return standard.length ? standard : standalone;
 }
-export const isMessenger=(data:unknown)=>object(data) && Array.isArray(data.messages) &&
+export function metaFormats(zip:ChatZip):MetaPlatform[] {
+  const entries=metaEntries(zip);
+  if (!entries.length) return [];
+  const formats=new Set(entries.map(origin));
+  if (formats.has(undefined)) return ["messenger","instagram"];
+  return [...formats].filter((p):p is MetaPlatform=>!!p);
+}
+
+function looseFormat(parts:Part[]) {
+  const hints=new Set<MetaPlatform>();
+  for (const part of parts) {
+    for (const row of part.rows) {
+      if (!object(row)) continue;
+      for (const [field] of mediaFields) {
+        const items=row[field];
+        if (!Array.isArray(items)) continue;
+        for (const item of items) {
+          const hint=activity(str(object(item)?item.uri:item));
+          if (hint) hints.add(hint);
+        }
+      }
+    }
+  }
+  if (hints.size>1) throw new ArchiveError("These files refer to different apps. Select parts from one conversation.");
+  return [...hints][0];
+}
+
+export const isMeta=(data:unknown)=>object(data) && Array.isArray(data.messages) &&
   (Array.isArray(data.participants) || typeof data.thread_path==="string" ||
     data.messages.some(row=>object(row) && "timestamp_ms" in row && "sender_name" in row));
 
 function partOf(data:unknown,path:string):Part {
-  if (!object(data) || !isMessenger(data) || !Array.isArray(data.messages)) throw unsupported();
+  if (!object(data) || !isMeta(data) || !Array.isArray(data.messages)) throw unsupported();
   const names=Array.isArray(data.participants)?data.participants.map(p=>str(object(p)?p.name:p)).filter(Boolean):[];
   return {number:Number(partName.exec(basename(path))?.[1] ?? 1),path,title:str(data.title),names,
     thread:cleanPath(str(data.thread_path)),rows:data.messages};
 }
 
-function title(part:Part,repair:boolean) {
-  const label=part.title.trim() || part.names.slice(0,4).join(", ") || "Messenger chat";
-  return (repair?repairLegacy(label):label).slice(0,200);
+function title(part:Part,repair:boolean,label:string) {
+  const name=part.title.trim() || part.names.slice(0,4).join(", ") || label+" chat";
+  return (repair?repairLegacy(name):name).slice(0,200);
 }
 
-export async function openMessenger(files:File[],signal:AbortSignal,zip?:ChatZip,decoded?:unknown,
+export async function openMeta(files:File[],signal:AbortSignal,platform?:MetaPlatform,zip?:ChatZip,decoded?:unknown,
   progress:(n:number,stage:string)=>void=()=>{}) {
-  const entries=zip?messengerEntries(zip):[];
+  if (zip && !platform) throw new ArchiveError("Choose the app that created this ZIP.");
+  const entries=zip?metaEntries(zip).filter(e=>!origin(e) || origin(e)===platform):[];
+  const app=platform?platforms[platform]:"Messenger or Instagram";
   const count=zip?entries.length:files.length;
   if (!count || count>10000 || (!zip && count>1 && files.some(f=>!partName.test(f.name))))
-    throw new ArchiveError("Choose numbered message_1.json, message_2.json and other parts from one conversation, or one Messenger ZIP.");
+    throw new ArchiveError("Choose numbered message_1.json, message_2.json and other parts from one conversation, or one messages ZIP.");
   const size=zip?entries.reduce((n,e)=>n+e.uncompressedSize,0):files.reduce((n,f)=>n+f.size,0);
-  if (size>transcriptLimit) throw new ArchiveError("Messenger JSON exceeds 32 MiB in total. Export a shorter date range or fewer chats.");
+  if (size>transcriptLimit) throw new ArchiveError(app+" JSON exceeds 32 MiB in total. Export a shorter date range or fewer chats.");
   const read=jsonReader();
   const groups=new Map<string,Thread>();
   let total=0;
   for (let i=0;i<count;i++) {
     signal.throwIfAborted();
-    progress(Math.floor(100*i/count),"Reading Messenger parts");
+    progress(Math.floor(100*i/count),"Reading "+app+" parts");
     const path=zip?cleanPath(entries[i].filename):files[i].name;
     let data:unknown;
     try {data=decoded!==undefined && i===0?decoded:await read(zip?await extract(entries[i],signal):files[i]);}
     catch(error) {
       signal.throwIfAborted();
       if (error instanceof ArchiveError) throw error;
-      throw new ArchiveError("A Messenger part is damaged or invalid UTF-8 JSON. Check the original files.");
+      throw new ArchiveError("A message part is damaged or invalid UTF-8 JSON. Check the original files.");
     }
     const part=partOf(data,path);
     const key=zip && path.includes("/")?path.slice(0,path.lastIndexOf("/")):"";
@@ -82,30 +127,33 @@ export async function openMessenger(files:File[],signal:AbortSignal,zip?:ChatZip
     group.parts.push(part);
     group.count+=part.rows.length;
     total+=part.rows.length;
-    if (total>messageLimit) throw new ArchiveError("Messenger export exceeds 250,000 messages. Choose a smaller export.");
+    if (total>messageLimit) throw new ArchiveError(app+" export exceeds 250,000 messages. Choose a smaller export.");
     groups.set(key,group);
   }
-  if (!total) throw new ArchiveError("No Messenger messages found. Check the export date range.");
+  if (!total) throw new ArchiveError("No messages found. Check the export date range.");
   const chats=[...groups.values()];
   for (const group of chats) {
     group.parts.sort((a,b)=>a.number-b.number);
     const first=group.parts[0];
     for (const [i,p] of group.parts.entries()) {
       if (i && group.parts[i-1].number===p.number)
-        throw new ArchiveError("Duplicate Messenger part number. Choose each part once or ZIP separate conversation folders.");
+        throw new ArchiveError("Duplicate message part number. Choose each part once or ZIP separate conversation folders.");
       if (p.thread && first.thread ? p.thread!==first.thread :
           !group.dir && i && (p.title!==first.title || !p.names.length ||
             JSON.stringify([...p.names].sort())!==JSON.stringify([...first.names].sort())))
-        throw new ArchiveError("These Messenger parts have different conversations. Keep each chat in its own folder in a ZIP.");
+        throw new ArchiveError("These message parts have different conversations. Keep each chat in its own folder in a ZIP.");
     }
   }
+  if (!zip) platform??=looseFormat(chats[0].parts);
+  if (!platform) return undefined; // Ask once for ambiguous standalone JSON.
+  const label=platforms[platform];
   const lookup=new Map<string,Entry|null>();
   for (const entry of zip?.entries??[]) {
     const path=cleanPath(entry.filename);
     lookup.set(path,lookup.has(path)?null:entry);
   }
-  return collection("messenger",chats.map(c=>({name:title(c.parts[0],true),count:c.count})),signal,
-    (i,limit,track,repair)=>normalize(chats[i],lookup,signal,limit,track,repair));
+  return collection(platform,chats.map(c=>({name:title(c.parts[0],true,label),count:c.count})),signal,
+    (i,limit,track,repair)=>normalize(label,chats[i],lookup,signal,limit,track,repair));
 }
 
 function mediaPath(uri:string,dir:string) {
@@ -126,7 +174,7 @@ function mediaPath(uri:string,dir:string) {
   return (dir?dir+"/":"")+match[1];
 }
 
-function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
+function normalize(label:string,chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
   limit:()=>void,track:()=>void,repair:boolean):StructuredChat {
   const assets:Asset[]=[], messages:ArchiveMessage[]=[], warnings:string[]=[];
   const media=new Map<string,Asset>();
@@ -137,7 +185,7 @@ function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
     return repair?clean:value;
   };
   const first=chat.parts[0];
-  const name=title(first,repair);
+  const name=title(first,repair,label);
   text(first.title);
   const roster=[...new Set(chat.parts.flatMap(p=>p.names.map(text)))];
   const participants=new Set(roster);
@@ -167,7 +215,7 @@ function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
   for (const part of [...chat.parts].reverse()) {
     for (const raw of part.rows) {
       track();
-      if (!object(raw)) throw new ArchiveError("Invalid Messenger message. Check the original JSON files.");
+      if (!object(raw)) throw new ArchiveError("Invalid message. Check the original JSON files.");
       const original=typeof raw.timestamp_ms==="number"?String(raw.timestamp_ms):str(raw.timestamp_ms);
       const ms=/^-?\d{1,16}$/.test(original)?Number(original):NaN;
       const timestamp=Number.isSafeInteger(ms) && Math.abs(ms)<=8640000000000000?ms:null;
@@ -188,22 +236,23 @@ function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
       }
       if (object(raw.share)) {
         const link=str(raw.share.link);
-        if (!row.text) row.text=text(raw.share.share_text);
+        const caption=text(raw.share.share_text);
+        if (caption && !row.text.includes(caption)) row.text=[row.text,caption].filter(Boolean).join("\n");
         if (/^https?:\/\/[^\s<>"']+$/i.test(link) && !row.text.includes(link)) row.text=[row.text,link].filter(Boolean).join("\n");
       }
       if (Array.isArray(raw.reactions) && raw.reactions.length) {
-        if (raw.reactions.length>2048) throw new ArchiveError("More than 2,048 reactions on one Messenger message.");
+        if (raw.reactions.length>2048) throw new ArchiveError("More than 2,048 reactions on one message.");
         row.reactions=raw.reactions.map(r=>{
-          if (!object(r) || !str(r.reaction)) throw new ArchiveError("Unsupported Messenger reaction format. Check the original JSON.");
+          if (!object(r) || !str(r.reaction)) throw new ArchiveError("Unsupported reaction format. Check the original JSON.");
           return {actor:text(r.actor)||"Unknown",reaction:text(r.reaction)};
         });
       }
-      for (const [field,label] of [["photos","image"],["videos","video"],["audio_files","audio"],["files","document"],["gifs","image"]]) {
+      for (const [field,label] of mediaFields) {
         const items=raw[field];
         if (Array.isArray(items)) for (const media of items) attach(row,media,label);
       }
       if (raw.sticker) attach(row,raw.sticker,"sticker");
-      if (!row.text && !row.attachments) {row.text="[Unsupported Messenger message]";placeholders++;}
+      if (!row.text && !row.attachments) {row.text="[Unsupported "+label+" message]";placeholders++;}
       if (timestamp===null) unknown++;
       else {start=Math.min(start,timestamp); end=Math.max(end,timestamp);}
       if (row.type==="system") system++;
@@ -212,7 +261,7 @@ function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
       messages.push(row);
     }
   }
-  if (!Number.isFinite(start)) throw new ArchiveError("A selected conversation has no valid timestamp_ms values. Use a standard Messenger JSON export.");
+  if (!Number.isFinite(start)) throw new ArchiveError("A selected conversation has no valid timestamp_ms values. Use a standard "+label+" JSON export.");
   messages.sort((a,b)=>(a.timestamp??Infinity)-(b.timestamp??Infinity));
   let lastDay:number|undefined;
   messages.forEach((row,i)=>{
@@ -234,7 +283,7 @@ function normalize(chat:Thread,lookup:Map<string,Entry|null>,signal:AbortSignal,
     preview:{roster,participants:[...participants],count:messages.length,order:"YMD",system,unknown,warnings,start,end,needsChoice:false,samples},
     async read(asset,onBytes) {
       const entry=lookup.get(asset.name);
-      if (!entry) throw new ArchiveError("Messenger media unavailable. Reopen the ZIP.");
+      if (!entry) throw new ArchiveError("Media unavailable. Reopen the ZIP.");
       return readAsset(entry,asset,signal,onBytes);
     }};
 }

@@ -2,9 +2,9 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { pagesHeaders, policyFor } from "./headers.mjs";
 
-// The eight publication routes use static text, CSS and ordinary anchors.
+// The publication routes use static text, CSS and ordinary anchors.
 // Avoid hydrating a second application there. Leave the workspace intact.
-const platforms=["whatsapp","telegram","messenger"];
+const platforms=["whatsapp","telegram","messenger","instagram"];
 for (const path of ["","guides/",...platforms.flatMap(p=>[p+"/","guides/"+p+"/"])]) {
   const file="out/"+path+"index.html";
   const html=(await readFile(file,"utf8"))

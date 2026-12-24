@@ -36,7 +36,7 @@ self.onmessage = async ({ data }: MessageEvent<SearchRequest>) => {
   try {
     const total = chats.reduce((sum,c) => sum+c.count,0);
     let scanned = 0, last = performance.now();
-    for (const { id, count, saved } of chats) {
+    for (const { id, count, saved, local } of chats) {
       const matches: number[] = [];
       const marked = saved && new Set(saved);
       const pages = saved && new Set(saved.map(seq => Math.floor(seq/PAGE)));
@@ -47,7 +47,7 @@ self.onmessage = async ({ data }: MessageEvent<SearchRequest>) => {
         if (pages && !pages.has(start/PAGE)) continue;
         const page = await read(id,start,end);
         if (latest !== token) return;
-        for (const n of searchIndex(page,filters,marked)) {
+        for (const n of searchIndex(page,filters,marked,local)) {
           if (!jump) matches.push(n);
           else if (page.rows[n-start].time! < earliest) {
             earliest = page.rows[n-start].time!;

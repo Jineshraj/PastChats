@@ -11,7 +11,7 @@ export type StructuredChat={
   legacy?:boolean;
   read:(asset:Asset,onBytes:(n:number)=>void)=>Promise<Blob|null>;
 };
-export type StructuredPlatform="telegram"|"messenger";
+export type StructuredPlatform="telegram"|"messenger"|"instagram";
 type Progress=(percent:number,stage:string)=>void;
 export type StructuredSource={
   platform:StructuredPlatform;
