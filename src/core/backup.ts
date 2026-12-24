@@ -1,4 +1,4 @@
-import { ArchiveError, assetFor, type ArchiveMessage, type Asset } from "./archive.ts";
+import { ArchiveError, assetFor, styles, type ArchiveMessage, type Asset } from "./archive.ts";
 import type { Conversation, Folder } from "./library.ts";
 import { platformIds } from "./platforms.ts";
 
@@ -106,6 +106,22 @@ export function checkAsset(a:Asset,index:number) {
   }
 }
 export function checkRow(row:ArchiveMessage,sequence:number) {
+  const t=row.telegram;
+  if (t!==undefined) {
+    check(t && typeof t==="object" && !Array.isArray(t) &&
+      (t.id===undefined || number(t.id)) && (t.replyTo===undefined || number(t.replyTo)) &&
+      (t.hasLink===undefined || typeof t.hasLink==="boolean") &&
+      (t.quote===undefined || (text(t.quote) && t.quote.length<=240)));
+    if (t.spans!==undefined) {
+      check(Array.isArray(t.spans) && t.spans.length<=2048);
+      let end=0;
+      for (const span of t.spans) {
+        check(span && styles.includes(span.style) && number(span.start) && number(span.end) &&
+          span.start>=end && span.end>span.start && span.end<=row.text.length);
+        end=span.end;
+      }
+    }
+  }
   check(row.sequence===sequence && number(row.line) && text(row.text) && text(row.originalTimestamp) &&
     text(row.prefix) && text(row.ending) && typeof row.startsDay==="boolean" &&
     (row.sender===null || text(row.sender)) && ["unknown","system","text"].includes(row.type) &&

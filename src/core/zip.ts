@@ -6,7 +6,7 @@ import { parseWhatsApp, type DateChoice } from "./parsers/whatsapp.ts";
 const MiB = 1024 ** 2;
 export const transcriptLimit=32*MiB, messageLimit=250_000;
 const limits = { entries: 10000, directory: 8*MiB, transcript: transcriptLimit, file: 128*MiB, total: 1024*MiB, ratio: 250 };
-const unsafe = () => new ArchiveError("ZIP exceeds safety limits or has an invalid directory. Choose a smaller standard WhatsApp export.");
+const unsafe = () => new ArchiveError("ZIP exceeds safety limits or has an invalid directory. Choose a smaller standard export.");
 
 // Bound metadata before zip.js allocates the central directory. Reject multipart and ZIP64.
 export async function preflight(file: Blob, bounds?:{bytes:number; entries:number}) {
@@ -43,7 +43,7 @@ export async function extract(entry: FileEntry, signal: AbortSignal, onBytes?: (
   return new Blob(parts);
 }
 
-export async function openZip(file: Blob, order: DateChoice, signal: AbortSignal, progress: (n:number)=>void) {
+export async function inspectZip(file:Blob, signal:AbortSignal) {
   const count = await preflight(file);
   // zip.js strict mode rejects duplicate paths before we can preserve both
   // entries. Allow only the two harmless directory warnings below.
@@ -71,6 +71,44 @@ export async function openZip(file: Blob, order: DateChoice, signal: AbortSignal
     const warnings = reader.warnings ?? [];
     if (seen !== count || firstOffset !== 0 || warnings.some(w =>
       w.reason !== WARNING_DUPLICATE_FILENAME && w.reason !== WARNING_UNSORTED_CENTRAL_DIRECTORY)) throw unsafe();
+    return {entries, warnings, close:()=>reader.close()};
+  } catch (err) {
+    await reader.close();
+    signal.throwIfAborted();
+    if (err instanceof ArchiveError || isStorageError(err)) throw err;
+    throw new ArchiveError("ZIP verification failed. Check the archive and transcript for damage.");
+  }
+}
+
+// A failed source read or a storage failure is not evidence of a bad member.
+// Propagate it so that the importer rolls back the entire transaction.
+function isStorageError(error: unknown) {
+  return error instanceof Error && ["QuotaExceededError", "NotReadableError", "NotFoundError"].includes(error.name);
+}
+
+export type ChatZip = Awaited<ReturnType<typeof inspectZip>>;
+
+// Both importers validate the actual bytes before advertising playback.
+export async function readAsset(entry:FileEntry, a:Asset, signal:AbortSignal, onBytes:(n:number)=>void) {
+  try {
+    const blob = await extract(entry, signal, onBytes);
+    a.state = checkHeader(a, new Uint8Array(await blob.slice(0,512).arrayBuffer()));
+    return blob;
+  } catch (err) {
+    signal.throwIfAborted();
+    if (err instanceof ArchiveError || isStorageError(err)) throw err;
+    a.state = "corrupt";
+    return null;
+  }
+}
+
+export async function openZip(file: Blob, order: DateChoice, signal: AbortSignal, progress: (n:number)=>void) {
+  return readWhatsAppZip(await inspectZip(file,signal),order,signal,progress);
+}
+
+export async function readWhatsAppZip(archive:ChatZip, order:DateChoice, signal:AbortSignal, progress:(n:number)=>void) {
+  const {entries,warnings,close}=archive;
+  try {
     const rank = (e: FileEntry) => /^_?chat\.txt$/i.test(basename(cleanPath(e.filename))) ? 2 :
       /whatsapp/i.test(basename(e.filename)) ? 1 : 0;
     const candidates = entries.filter(e => /\.txt$/i.test(e.filename) && e.uncompressedSize <= limits.transcript)
@@ -107,33 +145,16 @@ export async function openZip(file: Blob, order: DateChoice, signal: AbortSignal
       if (candidates.length > 1) parsed.preview.warnings.push("Multiple text files found. Using " + transcript + ". Other files appear in Documents.");
       return {
         ...parsed, assets, transcript, textSize: blob.size,
-        close: () => reader.close(),
-        async read(a: Asset, onBytes: (n:number)=>void) {
-          try {
-            const blob = await extract(files[a.index], signal, onBytes);
-            a.state = checkHeader(a, new Uint8Array(await blob.slice(0,512).arrayBuffer()));
-            return blob;
-          } catch (err) {
-            signal.throwIfAborted();
-            if (err instanceof ArchiveError || isStorageError(err)) throw err;
-            a.state = "corrupt";
-            return null;
-          }
-        }
+        close,
+        read:(a:Asset,onBytes:(n:number)=>void)=>readAsset(files[a.index],a,signal,onBytes),
       };
     }
     throw new ArchiveError("No readable WhatsApp transcript found. Include a UTF-8 TXT transcript up to 32 MiB.");
   } catch (err) {
-    await reader.close();
+    await close();
     signal.throwIfAborted();
     if (err instanceof RangeError) throw new ArchiveError("ZIP transcript exceeds the 250,000 message limit.");
     if (err instanceof ArchiveError || isStorageError(err)) throw err;
     throw new ArchiveError("ZIP verification failed. Check the archive and transcript for damage.");
   }
-}
-
-// A failed source read or a storage failure is not evidence of a bad member.
-// Propagate it so that the importer rolls back the entire transaction.
-function isStorageError(error: unknown) {
-  return error instanceof Error && ["QuotaExceededError", "NotReadableError", "NotFoundError"].includes(error.name);
 }

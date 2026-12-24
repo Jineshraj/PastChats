@@ -19,6 +19,22 @@
   & .samples p { white-space:pre-wrap }
   & .import-warnings p { display:flex; gap:6px; padding:3px 0 }
   & .import-warnings svg { margin-top:2px; color:#bd7820 }
+  & .chat-picker legend { font-weight:600; margin-bottom:4px }
+  & .chat-picker > div { margin-top:6px }
+  & .pick-list { max-height:30dvh; overflow:auto; border:1px solid var(--line); border-radius:6px }
+  & .pick-list label { display:flex; align-items:center; gap:10px; cursor:pointer; padding:9px; min-height:44px; overflow-wrap:anywhere }
+  & .pick-list label + label { border-top:1px solid var(--line) }
+  & .pick-list label:has(:checked) { background:var(--chrome) }
+  & .pick-list input { margin:0; flex:none; width:18px; height:18px; accent-color:var(--blue) }
+  & .pick-list small { color:var(--muted); margin-left:auto; flex-shrink:0 }
+  & .pick-list p { padding:10px }
+  & .message-row blockquote { border-inline-start:2px solid currentColor; padding-inline-start:8px; margin:4px 0; font-size:0.9em; overflow-wrap:anywhere }
+  & .message-text .underline, & .message-text .text_link { text-decoration:underline }
+  & .message-text .bold { font-weight:700 }
+  & .message-text .italic { font-style:italic }
+  & .message-text .strikethrough { text-decoration:line-through }
+  & .message-text :is(.code,.pre) { font-family:var(--mono); background:#80808022 }
+  & .message-text .blockquote { border-inline-start:2px solid currentColor; padding-inline-start:6px }
   & .chat-view { display:flex; flex-direction:column; flex:1; min-height:0 }
   & .chat-tools, & .chat-status, & .chat-warnings { background:var(--surface); padding:7px 16px; font-size:12px; color:var(--secondary); border-bottom:1px solid var(--line) }
   & .chat-tools strong { font-weight:500; color:var(--blue) }

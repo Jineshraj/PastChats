@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { runInThisContext } from "node:vm";
+import { telegramZip,single } from "./telegram-fixture.mjs";
 import { BlobReader, BlobWriter, ZipReader } from "@zip.js/zip.js/lib/zip-core.js";
 
 test("built worker rolls back quota failures, persists blobs and publishes the report", {skip:!existsSync("public/app/import-worker.js")}, async () => {
@@ -16,8 +17,17 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   const request = async data => {await self.onmessage({data});return sent.at(-1);};
   const oversized=await request({type:"read",file:{name:"chat.txt",size:32*1024**2+1},order:"auto"});
   assert.match(oversized.reason,/32 MiB/);
-  const unsupported=await request({type:"read",file:{name:"chat.json",size:30},order:"auto"});
-  assert.match(unsupported.reason,/Only WhatsApp/);
+  const unsupported=await request({type:"read",file:new File(["{}"],"result.json"),order:"auto"});
+  assert.match(unsupported.reason,/Telegram Desktop/);
+  const mixed=await telegramZip(single,{"_chat.txt":"23/04/2025, 10:00 - Alex: WhatsApp message"});
+  const readMixed={type:"read",file:mixed,order:"auto"};
+  assert.equal((await request(readMixed)).type,"mixed");
+  const telegram=await request({...readMixed,format:"telegram"});
+  assert.equal(telegram.telegram.name,single.name);
+  assert.equal(telegram.report.unlinked,0);
+  const whatsapp=await request({...readMixed,format:"whatsapp"});
+  assert.equal(whatsapp.preview.count,1);
+  assert.equal(whatsapp.report.transcript,"Export/_chat.txt");
   assert.equal((await request({type:"read",file,order:"auto"})).type,"preview");
   const save = {type:"save",name:"Synthetic",parentId:"whatsapp"};
   const add = IDBObjectStore.prototype.add;

@@ -37,12 +37,25 @@ function matches(target:Target | undefined,n:number) {
   return values[low]===n;
 }
 
+function formatted(row:SavedMessage, text:string) {
+  const spans=row.telegram?.spans;
+  if (!spans?.length) return text;
+  const parts=[];
+  let pos=0;
+  for (const span of spans) {
+    if (pos<span.start) parts.push(text.slice(pos,span.start));
+    parts.push(<span key={span.start} className={span.style}>{text.slice(span.start,span.end)}</span>);
+    pos=span.end;
+  }
+  return [...parts,text.slice(pos)];
+}
+
 function MessageRow({ row, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
   row:SavedMessage; perspective?:string; color:number; marked:boolean; selected:boolean;
   select:()=>void; bookmark:()=>void; query?:string; selecting:boolean; copy:()=>void; share:()=>void;
 }) {
   const mine = row.sender && row.sender === perspective;
-  const text = row.attachments && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
+  const text = row.attachments && !row.telegram && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
   return <>
     {row.startsDay && row.timestamp !== null && <div className="day-label"><span>{displayDate.format(row.timestamp)}</span></div>}
     <article className={row.type + (mine ? " mine" : "")} title={row.originalTimestamp || "Unrecognized entry"}>
@@ -63,8 +76,9 @@ function MessageRow({ row, perspective, color, marked, selected, select, bookmar
           </Actions>
         </div>
       </div>
+      {row.telegram?.replyTo!==undefined && <blockquote>Reply to <bdi>{row.telegram.quote || "message #"+row.telegram.replyTo}</bdi></blockquote>}
       {row.attachments?.map((a,i) => <Attachment key={i} asset={a} id={row.conversationId}/>)}
-      <div className="message-text" dir="auto">{query?<Highlight text={text} query={query}/>:text}</div>
+      <div className="message-text" dir="auto">{query?<Highlight text={text} query={query}/>:formatted(row,text)}</div>
     </article>
   </>;
 }

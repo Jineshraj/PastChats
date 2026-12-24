@@ -74,7 +74,7 @@ export function EntryDialog({ dialog, items, close, done }: Props) {
         </select>
         {!choices.length && <p>Create another folder in this platform first.</p>}
       </label>}
-      {dialog.type === "create" && kind === "conversation" && <p>Creates an empty entry. To read a WhatsApp export, choose Import chat instead.</p>}
+      {dialog.type === "create" && kind === "conversation" && <p>Creates an empty entry. To read a chat export, choose Import chat instead.</p>}
       {error && <p role="alert">{error}</p>}
       <div className="flex justify-end gap-2">
         <button type="button" className="btn" onClick={close}>Cancel</button>

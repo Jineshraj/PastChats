@@ -48,7 +48,7 @@ async function test() {
     if(url.origin!==origin || req.method()!=="GET" || url.search || (engine!=="firefox" && req.postData())) issues.push("Unexpected request "+url.pathname);
   });
   if(mode==="audit") {
-    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/"]) {
+    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/"]) {
       const response=await page.goto(origin+path);
       if (staging) assert.match(response.headers()["x-robots-tag"],/noindex/);
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
@@ -160,6 +160,8 @@ async function test() {
   await page.waitForSelector(".backup-dialog");
   if(mode==="audit") await audit("storage");
   await click('.backup-dialog [title="Close"]');
+  const {checkTelegram}=await import("./telegram-browser.mjs");
+  await checkTelegram(page,click,mode==="audit"?audit:null);
   await page.setViewport({width:360,height:740});
   await page.waitForSelector(".expand",{visible:true});
   if(process.argv.includes("--screenshots")) await page.screenshot({path:".cache/readiness/chat.png"});

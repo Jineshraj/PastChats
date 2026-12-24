@@ -1124,3 +1124,43 @@ To repeat the reading check, prepare the browser tools described in docs/search.
 Only the checked static build went to the existing Pages project. The package contained 83 static files, including 12 HTML documents with noindex metadata, and omitted the sitemap. Pages reported 83 of 83 files uploaded and confirmed deployment. This kept the same browser origin for existing libraries. The beta remains publicly accessible to anyone with the URL.
 
 After deployment the signed-out route check matched the served workspace HTML byte for byte to the tested package. The landing pages, guides, workspace, manifest and workers responded successfully. Both workspace aliases redirected to /app/. Missing resources, the sitemap and the raw headers file returned 404. The noindex, cache and security header checks passed. A fresh Chrome session imported a synthetic Android chat locally, went offline, reloaded and found the Malayalam text without unexpected requests. Older open tabs can keep the previous service worker active. Close all PastChats tabs and installed app windows before reopening. Clearing site data can erase the local library.
+
+## Telegram Desktop support · local build awaiting approval
+
+### Source control checkpoint
+
+Reviewed the seven remaining Cloudflare packaging and documentation files separately from the approved UI refinement. The Cloudflare commit was `c84cabb` and its parent was the UI commit `bda7e68`. Pushed both to GitHub main. The remote main reference matched the full local commit ID and Git reported an empty working tree before Telegram work began. This Pages project uses Direct Upload, so pushing those commits did not publish another site build.
+
+### Distinguishing the two export formats
+
+The worker originally looked for a WhatsApp TXT candidate in every ZIP. A Telegram Desktop account export can include chat documents ending in TXT, and the WhatsApp importer keeps unlinked files. Running that logic on a full Telegram export could have imported unrelated material. We separated the ZIP directory checks and the per-file integrity and media header checks from WhatsApp transcript selection. The worker now looks for a single result.json, including inside a containing folder. A standalone JSON file follows the same parser. A malformed Telegram document does not silently fall through to the WhatsApp importer.
+
+A document shared in WhatsApp can itself be called result.json. In the presence of both that file and a recognizable WhatsApp transcript name, the dialog asks which application created the ZIP. It explains why choosing WhatsApp retains other files. We exercised the compiled worker with both signatures in one synthetic ZIP. Choosing Telegram reported no unlinked material. Choosing WhatsApp found the intended one-message TXT. Choosing another file clears the previous format decision. Duplicate result.json entries are rejected on the Telegram path.
+
+### Full exports and selection privacy
+
+We checked the [Telegram Desktop schema](https://core.telegram.org/import-export) for the single-chat object, chats.list and left_chats.list. The worker decodes the bounded JSON in memory. The user interface initially receives just names and counts for a collection. A new picker starts with no selections. It disables empty chats and supports filtering, pages of 50 rows and selection across pages. A single conversation skips this step. After preview, users can change the selection and recover from an invalid choice before any database write.
+
+The Telegram mapper selects message fields explicitly. Top-level personal details, account contacts, sessions and profile pictures are not copied to the library. The selection test included distinct markers in the account data, an unselected conversation and an unrelated document that resembled WhatsApp text. It checked stored records, file counts and original image bytes after import. No account or unselected marker appeared in the saved records.
+
+Telegram uses paths relative to the transcript. Basename fallback could associate a picture with an identically named file in another chat. The mapper now uses exact normalized relative paths, checks for unsafe paths, and avoids account directories. Only referenced files are extracted during save. Missing data stays visible when importing JSON alone. Unsupported media can still be downloaded. Omitted paths, unknown paths, duplicate paths and corrupt members use the existing health states. Asset data is read one member at a time within the existing ZIP bounds.
+
+### Message representation and restore
+
+Telegram can provide plain text and a second representation split into entities. Combining them would double the message. We preserve one string for search, copy and text-only sharing. Recognized formatting uses optional ranges over that string, rendered with React text nodes. Link targets go to the copy-only link gallery. Search highlighting takes priority over styles. Reply lookup is scoped to the selected chat and resolves unique message IDs only. An absent or ambiguous parent produces a numbered reference and a warning. Service messages retain readable actions and actor details.
+
+Dates retain the source timestamp text and follow the existing timezone-independent wall-clock convention. Unix seconds provide a UTC fallback. An unparseable date stays visible as an unrecognized row. A selected chat without a usable date blocks confirmation. The message sequence stays in export order, including repeated messages. The optional Telegram fields travel through portable backup version 1. Restore validates the new metadata, including bounded, ordered formatting ranges. No new database stores or migration were needed.
+
+The original save function accepted only WhatsApp folders. We retained that default for WhatsApp and enforced a Telegram-only destination for Telegram batches. A parent Dexie transaction now wraps the selected saves. Every chat still passes its own portable capacity check. Tests injected a quota error while reading a later chat and aborted another import during the second chat. Both checks found the same table counts as before the attempt. A separate round trip restored a nested two-chat folder, four files, formatted message metadata, reply context and a bookmark.
+
+### Browser review and test results
+
+The first 320-pixel screenshots showed singular counts using plural wording and a collection preview advertising message samples it did not contain. We corrected the labels and limited the initial participant list to 100 names with a Show more control. A 55-chat synthetic account also exercised filtering beyond the first page and cancellation after preview. Synthetic fixtures are generated in memory. No personal Telegram account, conversation or media was used.
+
+- The local optimized staging build, TypeScript checks and all 54 Node tests passed with zero skips. A separate timed run parsed and normalized 100,000 synthetic Telegram messages in 574 ms. This measurement excludes database writes, media extraction and rendering.
+- Chrome 159, Firefox 161 and Edge 159 passed the mixed-library checks. These included WhatsApp TXT and ZIP import followed by Telegram JSON, multi-chat ZIP selection, formatted Malayalam, service text, reply display, local image decoding, links, search and bookmarking. With the loopback server stopped the workspace reloaded and a saved message opened. The request checks found no unexpected destinations. Chrome's automated accessibility checks found no violations across 14 sampled screens and dialog states.
+- The existing 105,000-message search test, touch layouts, reading position, text sharing fallback, incremental WhatsApp merge, offline backup restore and media hash checks passed. The large regression backup was 69,507,436 bytes. The database migration and failed and successful service worker update tests also passed.
+
+### Known limits and release boundary
+
+The importer reads bounded JSON in a worker, so a large parsed document can still use much more memory than its file size. The 32 MiB transcript and 250,000-message limits apply to the whole export before selection. ZIP safety limits remain in place. Reimport creates new Telegram conversations. HTML, Telegram incremental merges, interactive objects, full edit histories and exact reproduction of every entity or codec are outside this pass. The [Telegram guide and compatibility notes](docs/telegram-import.md) document these limits. Physical phones and user-owned exports remain unverified. The Telegram build is local and pending approval. No deployment or Messenger implementation was performed.

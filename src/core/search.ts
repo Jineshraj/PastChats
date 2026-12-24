@@ -24,7 +24,7 @@ const bits = Object.fromEntries(Object.keys(kinds).map((kind,i) => [kind,1 << i]
 function classify(row: ArchiveMessage) {
   let mask = row.type === "text" && row.attachments?.length ? 0 : bits[row.type];
   for (const a of row.attachments ?? []) mask |= bits[a.kind];
-  if (/https?:\/\/[^\s<>"']/i.test(row.text)) mask |= bits.link;
+  if (row.telegram?.hasLink || /https?:\/\/[^\s<>"']/i.test(row.text)) mask |= bits.link;
   return mask;
 }
 

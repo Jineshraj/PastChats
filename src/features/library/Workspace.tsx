@@ -194,7 +194,7 @@ export default function Workspace() {
             <button className="grow min-w-0" onClick={() => navigate(item.id)} title={item.name}>
               <Icon className="accent"/><bdi className="truncate">{item.name}</bdi>
               {isChat && item.favorite && <Star className="accent" fill="currentColor" aria-label="Favorite"/>}
-              {item.kind==="platform" && item.platform!=="whatsapp" ? <small className="soon ml-auto">Coming soon</small> : <span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>}
+              {item.kind==="platform" && item.platform==="messenger" ? <small className="soon ml-auto">Coming soon</small> : <span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>}
               {item.kind === "platform" && <ChevronRight/>}
             </button>
             {actions(item)}
@@ -252,12 +252,12 @@ export default function Workspace() {
         <div className="max-w-4xl mx-auto">
           <div className="intro flex flex-wrap items-end justify-between gap-4">
             <div><h1 dir="auto">{current?.name ?? "Chat Archive Library"}</h1>
-              <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current && current.platform!=="whatsapp"
+              <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current && current.platform==="messenger"
                 ? "Imports coming soon. You can organize folders here."
-                : current ? "" : "Import a WhatsApp TXT or ZIP, or restore a backup."}</p>
+                : current ? "" : "Import WhatsApp or Telegram chats, or restore a backup."}</p>
             </div>
             {!conversation && <div className="flex flex-wrap gap-2">
-              {(!current || current.platform === "whatsapp") && <button className="btn primary compact-action" onClick={openImport}><Upload/>Import chat</button>}
+              {(!current || current.platform !== "messenger") && <button className="btn primary compact-action" onClick={openImport}><Upload/>Import chat</button>}
               <Actions label="Create new" trigger={<><Plus/>New</>}>
                 <button onClick={() => setDialog({ type: "create", kind: "folder", parentId })}><FolderPlus/>New folder</button>
                 <button onClick={() => setDialog({ type: "create", kind: "conversation", parentId })}><MessageSquarePlus/>New conversation</button>
@@ -275,7 +275,10 @@ export default function Workspace() {
             <LockKeyhole/><p>Anyone using this profile can read your chats. Browser storage can be erased. Keep a separate copy. Backups are unencrypted.</p>
           </div>
           <button className="btn mt-3 compact-action" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
-          {!current && <p className="preview flex items-center gap-2"><a href="/guides/whatsapp/">How to export a WhatsApp chat</a></p>}
+          {(!current || current.platform==="telegram") && <p className="preview flex items-center gap-2">
+            {!current && <a href="/guides/whatsapp/">WhatsApp export guide</a>}
+            <a href="/guides/telegram/">Telegram export guide</a>
+          </p>}
         </div>
       </div>}
     </main>

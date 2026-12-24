@@ -1,5 +1,6 @@
 import Dexie, { liveQuery, type Table } from "dexie";
 import { buildPage, packPage, unpackPage, PAGE } from "../core/search.ts";
+import type { TelegramChat } from "../core/parsers/telegram.ts";
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
 import { ArchiveError, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
@@ -166,7 +167,7 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
 export async function saveImport(name: string, parentId: string, preview: Preview, messages: ArchiveMessage[],
   signal: AbortSignal, progress: (percent: number, stage: string) => void,
   inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>, source?:ImportRecord,
-  merge?:MergePlan, recover=false) {
+  merge?:MergePlan, recover=false, platform:"whatsapp"|"telegram"="whatsapp") {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
   return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
@@ -176,7 +177,7 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       (previous.summary?.count ?? 0)!==merge.count || !source || (source.skipped && source.skipped!==merge.overlap)))
       throw new ArchiveError("The destination changed. Choose the file again to refresh the merge preview.");
     const parent = await db.folders.get(previous?.parentId ?? parentId);
-    if (parent?.platform !== "whatsapp") throw Error("Destination unavailable");
+    if (parent?.platform !== platform || (merge && platform!=="whatsapp")) throw Error("Destination unavailable");
     const change = previous ? {save:previous} : planChange([parent], { type: "create", kind: "conversation", name, parentId });
     if (!("save" in change) || change.save.kind !== "conversation") throw Error("Invalid conversation");
     const conversationId = change.save.id;
@@ -297,6 +298,28 @@ export async function saveImport(name: string, parentId: string, preview: Previe
     else await db.conversations.add(saved);
     signal.throwIfAborted();
     return conversationId;
+  });
+}
+
+// Nested saveImport transactions join this parent transaction. A quota
+// failure, cancellation or failed capacity check rolls back every chosen chat.
+export async function saveTelegram(chats:TelegramChat[], name:string, parentId:string, file:File,
+  signal:AbortSignal, progress:(percent:number,stage:string)=>void) {
+  if (!chats.length) throw new ArchiveError("Choose at least one chat.");
+  return db.transaction("rw",[db.folders,db.conversations,db.messages,db.assets,db.files,db.searchPages],async()=>{
+    const ids:string[]=[];
+    const at=Date.now();
+    for (const chat of chats) {
+      signal.throwIfAborted();
+      const update=(percent:number,stage:string)=>progress(Math.floor((ids.length*100+percent)/chats.length),
+        chats.length===1 ? stage : (ids.length+1)+" of "+chats.length+" · "+stage);
+      const source={file:file.name,bytes:file.size,at,order:"YMD",transcript:chat.inventory.transcript,
+        start:0,received:chat.messages.length,skipped:0,recovered:0};
+      ids.push(await saveImport(chats.length===1 ? name : chat.name,parentId,chat.preview,chat.messages,
+        signal,update,chat.inventory,chat.read,source,undefined,false,"telegram"));
+    }
+    signal.throwIfAborted();
+    return ids;
   });
 }
 

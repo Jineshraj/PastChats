@@ -1,6 +1,6 @@
 # PastChats
 
-PastChats is a browser-local conversation library. Import and update WhatsApp TXT and ZIP exports from Android and iPhone, search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
+PastChats is a browser-local conversation library. Import [Telegram Desktop JSON and ZIP exports](docs/telegram-import.md) or import and update WhatsApp TXT and ZIP exports from Android and iPhone. Search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
 
 ## Run locally
 
@@ -38,7 +38,7 @@ For the unlisted public beta, set `SITE_URL` to the assigned HTTPS origin and us
 
 ## v0.1.0 beta
 
-See the [beta notes and privacy review](docs/beta.md), [physical Android and iPhone checklist](docs/physical-device-checklist.md), [staging procedure](docs/cloudflare-pages.md) and [Milestone 6 baseline](docs/release-readiness.md). WhatsApp TXT and ZIP imports are supported. Telegram, Messenger, JSON and HTML imports are unavailable. The guides explain how to keep those exports independently.
+See the [beta notes and privacy review](docs/beta.md), [physical Android and iPhone checklist](docs/physical-device-checklist.md), [staging procedure](docs/cloudflare-pages.md) and [Milestone 6 baseline](docs/release-readiness.md). The deployed beta supports WhatsApp TXT and ZIP. The local build also supports Telegram Desktop result.json and ZIP, pending deployment approval. Messenger and HTML imports remain unavailable.
 
 **Browser storage is disposable.** Clearing site data, eviction or changing browser profiles can remove access. Keep originals separately. Portable backups are unencrypted and can contain all messages and media. Each new import and merge checks capacity for one conversation. Back up larger libraries in smaller scopes. See [format limits](docs/backup.md) for older chats and device constraints.
 

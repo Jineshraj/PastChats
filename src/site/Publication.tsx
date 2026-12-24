@@ -37,7 +37,7 @@ export function Platforms({ index = false }: { index?: boolean }) {
   return <div className="platform-list grid md:grid-cols-3">
     {platformIds.map(id => <a className="platform-link" key={id} href={index ? `/guides/${id}/` : `/${id}/`}>
       <Mark id={id}/>
-      <div className="grow"><strong>{platforms[id]}</strong><p>{id==="whatsapp"?guides[id].format:(index?"Export guide · ":"")+"Imports coming soon"}</p></div>
+      <div className="grow"><strong>{platforms[id]}</strong><p>{id!=="messenger"?guides[id].format:(index?"Export guide · ":"")+"Imports coming soon"}</p></div>
       <ArrowRight size={18}/>
     </a>)}
   </div>;

@@ -57,7 +57,7 @@ try {
   await el(".file-row").first().waitFor();
   await page.waitForFunction(()=>navigator.serviceWorker.controller);
   console.log("Native share API",await page.evaluate(()=>typeof navigator.share));
-  assert.equal(await el(".file-row .soon").count(),2);
+  assert.equal(await el(".file-row .soon").count(),1);
   await shot("library");
   await pick("tests/fixtures/ambiguous.txt");
   assert.ok(await el(".date-options select").isVisible());

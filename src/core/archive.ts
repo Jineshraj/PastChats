@@ -12,7 +12,12 @@ export interface Asset {
   state: State;
   references: number;
 }
-export type ArchiveMessage = Message & { attachments?: Asset[] };
+export const styles = ["bold","italic","underline","strikethrough","code","pre","blockquote","text_link"] as const;
+export type Span = {style:typeof styles[number]; start:number; end:number};
+export type ArchiveMessage = Message & {
+  attachments?: Asset[];
+  telegram?: {id?:number; replyTo?:number; quote?:string; spans?:Span[]; hasLink?:boolean};
+};
 export type Inventory = {
   assets: Asset[];
   transcript?: string;
@@ -64,7 +69,7 @@ const omission = /^<?(media|image|video|audio|sticker|document|voice message) om
 
 // An omitted marker contains no filename, even if a ZIP entry happens to
 // have the same label. Retain the category supplied by WhatsApp.
-function omittedAsset(name: string, index: number): Asset | undefined {
+export function omittedAsset(name: string, index: number): Asset | undefined {
   const label = omission.exec(name)?.[1].toLowerCase();
   if (!label) return;
   const asset = assetFor(name,index,0);
@@ -124,6 +129,16 @@ function* markers(text: string) {
   }
 }
 
+export function addLinks(text:string, assets:Asset[], checkLimit:()=>void) {
+  for (const link of text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
+    checkLimit();
+    if (link[0].length > 8192) continue;
+    const name = link[0].replace(/[.,!?;:)\]]+$/, "");
+    assets.push({ index: assets.length, kind: "link", group:"Links", references:1,
+      name, mime:"", state:"available", size:0 });
+  }
+}
+
 export function matchAssets(messages: ArchiveMessage[], files: Asset[], transcript?: string) {
   const assets = [...files];
   const lookup = new Map<string, Asset[]>();
@@ -160,13 +175,7 @@ export function matchAssets(messages: ArchiveMessage[], files: Asset[], transcri
       a.references++;
       (m.attachments ??= []).push(a);
     }
-    for (const link of m.text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
-      checkLimit();
-      if (link[0].length > 8192) continue;
-      const name = link[0].replace(/[.,!?;:)\]]+$/, "");
-      assets.push({ index: assets.length, kind: "link", group:"Links", references:1,
-        name, mime:"", state:"available", size:0 });
-    }
+    addLinks(m.text,assets,checkLimit);
   }
   return assets;
 }
