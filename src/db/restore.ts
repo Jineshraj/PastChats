@@ -116,7 +116,7 @@ async function walk(source:Source,signal:AbortSignal,progress:Progress,write:boo
     const s=restored.summary;
     const length=s?.count ?? 0;
     let min=Infinity,max=-Infinity,unknown=0,system=0;
-    const names=new Set<string>();
+    const names=new Set<string>(s?.roster);
     const refs=new Uint32Array(count);
     for (let n=0;n<length;n+=ROWS) {
       const page:(ArchiveMessage & {refs:number[]})[]=await part(i+"/messages/"+n,false);

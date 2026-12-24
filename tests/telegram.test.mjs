@@ -7,7 +7,7 @@ import { inspectZip } from "../src/core/zip.ts";
 import { checkRow } from "../src/core/backup.ts";
 import { report } from "../src/core/archive.ts";
 import { emptyFilters,searchIndex } from "../src/core/search.ts";
-import { db, loadMessages, saveTelegram, searchPage, originalFile, setBookmark, applyAction } from "../src/db/library.ts";
+import { db, loadMessages, saveCollection, searchPage, originalFile, setBookmark, applyAction } from "../src/db/library.ts";
 import { exportBackup } from "../src/db/backup.ts";
 import { verifyBackup } from "../src/db/restore.ts";
 
@@ -56,7 +56,7 @@ test("only selected chat files, exact paths, galleries, search, bookmarks and po
     const chats=source.prepare([0,3],noop);
     assert.doesNotMatch(JSON.stringify(chats),/PRIVATE/);
     const folder=await applyAction({type:"create",kind:"folder",parentId:"telegram",name:"Testing"});
-    const ids=await saveTelegram(chats,"",folder.id,file,signal,noop);
+    const ids=await saveCollection("telegram",chats,"",folder.id,file,signal,noop);
     assert.equal(ids.length,2);
     assert.equal(await db.files.count(),4);
     const chat=await db.conversations.get(ids[0]);
@@ -87,13 +87,13 @@ test("a later quota error or cancellation rolls back every selected chat and bin
   const before=await counts();
   try {
     const prepare=()=>source.prepare([0,3],noop);
-    await assert.rejects(saveTelegram(prepare(),"","whatsapp",file,signal,noop),/Destination/);
+    await assert.rejects(saveCollection("telegram",prepare(),"","whatsapp",file,signal,noop),/Destination/);
     const chats=prepare();
     chats[1].read=async()=>{throw new DOMException("Quota exceeded","QuotaExceededError");};
-    await assert.rejects(saveTelegram(chats,"","telegram",file,signal,noop),/Quota/);
+    await assert.rejects(saveCollection("telegram",chats,"","telegram",file,signal,noop),/Quota/);
     assert.deepEqual(await counts(),before);
     const stop=new AbortController();
-    await assert.rejects(saveTelegram(prepare(),"","telegram",file,stop.signal,(_,stage)=>{
+    await assert.rejects(saveCollection("telegram",prepare(),"","telegram",file,stop.signal,(_,stage)=>{
       if (stage.startsWith("2 of 2")) stop.abort();
     }));
     assert.ok(stop.signal.aborted);

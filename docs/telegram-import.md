@@ -8,7 +8,7 @@
 4. A single chat opens a preview. A collection starts with nothing selected. Filter by name or browse the list. **Select matches** adds the filtered results across pages. **Clear** empties the entire selection. Empty histories are disabled. Choose **Preview** to review totals, warnings and storage. Use **Change selection** before saving to revise the list.
 5. Choose the Telegram root or one of its subfolders. A single chat can be renamed here. After a multi-chat import, the folder opens. Use **Health** in each chat to inspect missing files. Keep the source separately. Browser storage can be lost, and PastChats backups are unencrypted.
 
-The local build includes the public guide at `/guides/telegram/`. This change has not been deployed.
+The public guide is at `/guides/telegram/`. The Telegram importer is available in the unlisted beta.
 
 ## What stays in the archive
 

@@ -1,7 +1,9 @@
 import { ArchiveError, addLinks, assetFor, basename, cleanPath, omittedAsset, styles,
-  type ArchiveMessage, type Asset, type Inventory, type Span } from "../archive.ts";
+  type ArchiveMessage, type Asset, type Span } from "../archive.ts";
 import { extract, messageLimit, readAsset, transcriptLimit, type ChatZip } from "../zip.ts";
 import type { Preview } from "./whatsapp.ts";
+
+import { collection, jsonReader, type StructuredChat } from "./structured.ts";
 
 type RecordValue = Record<string,unknown>;
 const object = (value:unknown):value is RecordValue => !!value && typeof value==="object" && !Array.isArray(value);
@@ -9,27 +11,9 @@ const str = (value:unknown) => typeof value==="string" ? value : "";
 const id = (value:unknown) => typeof value==="number" && Number.isSafeInteger(value) && value>=0 ? value : undefined;
 type Entry = ChatZip["entries"][number];
 type SourceChat = {name:string; rows:unknown[]};
-export type TelegramChat = {
-  name:string; preview:Preview; messages:ArchiveMessage[]; inventory:Inventory;
-  read:(asset:Asset,onBytes:(n:number)=>void)=>Promise<Blob|null>;
-};
 const invalid=()=>new ArchiveError("Choose a Telegram Desktop result.json with chat history. HTML and account-only exports cannot be imported.");
 
-// Bound object allocation before JSON.parse. Only the transcript is decoded.
-// Ignore braces, commas and escapes inside strings.
-function decode(text:string):SourceChat[] {
-  let quoted=false, depth=0, tokens=0;
-  for (let i=0;i<text.length;i++) {
-    const c=text[i];
-    if (quoted && c==="\\") { i++; continue; }
-    if (c==='"') quoted=!quoted;
-    if (quoted) continue;
-    if (c==="{" || c==="[") { depth++; tokens++; }
-    if (c==="}" || c==="]") depth--;
-    if (c===",") tokens++;
-    if (depth>64 || tokens>4_000_000) throw new ArchiveError("Telegram JSON is too complex. Export fewer chats or a shorter date range.");
-  }
-  const root:unknown=JSON.parse(text);
+function decode(root:unknown):SourceChat[] {
   if (!object(root)) throw invalid();
   const chats:SourceChat[]=[];
   let count=0;
@@ -58,7 +42,7 @@ export function telegramEntries(zip:ChatZip) {
   return zip.entries.filter(e=>basename(cleanPath(e.filename)).toLowerCase()==="result.json");
 }
 
-export async function openTelegram(file:Blob, signal:AbortSignal, zip?:ChatZip) {
+export async function openTelegram(file:Blob, signal:AbortSignal, zip?:ChatZip, decoded?:unknown) {
   const results=zip ? telegramEntries(zip) : [];
   if (zip && results.length!==1) throw new ArchiveError("Include exactly one result.json per Telegram ZIP.");
   const result=results[0];
@@ -76,39 +60,16 @@ export async function openTelegram(file:Blob, signal:AbortSignal, zip?:ChatZip) 
   let chats:SourceChat[];
   try {
     const blob=result ? await extract(result,signal) : file;
-    const text=new TextDecoder("utf-8",{fatal:true}).decode(await blob.arrayBuffer());
+    const data=decoded===undefined ? await jsonReader()(blob) : decoded;
     signal.throwIfAborted();
-    chats=decode(text);
+    chats=decode(data);
   } catch(error) {
     signal.throwIfAborted();
     if (error instanceof ArchiveError) throw error;
     throw new ArchiveError("Cannot read Telegram result.json. Check for damaged ZIP data or invalid UTF-8 JSON.");
   }
-  return {
-    catalog:chats.map(({name,rows})=>({name,count:rows.length})),
-    prepare(selection:number[],progress:(percent:number,stage:string)=>void) {
-      if (!selection.length || selection.length!==new Set(selection).size ||
-          selection.some(i=>id(i)===undefined || !chats[i]?.rows.length))
-        throw new ArchiveError("Select at least one non-empty conversation.");
-      const total=selection.reduce((n,i)=>n+chats[i].rows.length,0);
-      let done=0,references=0,bytes=0;
-      const checkLimit=()=>{
-        if (++references>250000) throw new ArchiveError("More than 250,000 attachments and links. Choose fewer chats.");
-      };
-      const track=()=>{
-        if (done++%1024===0) {
-          signal.throwIfAborted();
-          progress(Math.floor(done*100/total),"Reading Telegram messages");
-        }
-      };
-      return selection.map(i=>{
-        const chat=normalize(chats[i],entries,transcript,signal,checkLimit,track);
-        bytes+=chat.inventory.fileBytes;
-        if (bytes>1024**3) throw new ArchiveError("Selected media exceeds 1 GiB. Choose fewer chats.");
-        return chat;
-      });
-    }
-  };
+  return collection("telegram",chats.map(({name,rows})=>({name,count:rows.length})),signal,
+    (i,limit,track)=>normalize(chats[i],entries,transcript,signal,limit,track));
 }
 
 // Encode the exported wall clock in UTC, like the existing WhatsApp reader.
@@ -156,7 +117,7 @@ function serviceText(row:RecordValue) {
 }
 
 function normalize(chat:SourceChat, entries:Map<string,Entry|null>, transcript:string, signal:AbortSignal,
-  checkLimit:()=>void, track:()=>void):TelegramChat {
+  checkLimit:()=>void, track:()=>void):StructuredChat {
   const messages:ArchiveMessage[]=[], assets:Asset[]=[];
   const participants=new Set<string>(), byId=new Map<number,ArchiveMessage|null>();
   const media=new Map<string,Asset>();

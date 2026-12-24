@@ -1,0 +1,73 @@
+import assert from "node:assert/strict";
+import { older,recent,file,messengerZip } from "./messenger-fixture.mjs";
+
+export async function checkMessenger(page,click,audit) {
+  const capture=async name=>{
+    if(process.argv.includes("--screenshots")) await page.screenshot({path:".cache/readiness/messenger-"+name+".png"});
+  };
+  const pick=async files=>{
+    await click(".rail-actions button");
+    await page.waitForSelector(".file-picker input");
+    const input=await Promise.all(files.map(async f=>({name:f.name,data:Array.from(new Uint8Array(await f.arrayBuffer()))})));
+    await page.$eval(".file-picker input",(el,items)=>{
+      const transfer=new DataTransfer();
+      for(const f of items) transfer.items.add(new File([new Uint8Array(f.data)],f.name));
+      el.files=transfer.files;
+      el.dispatchEvent(new Event("change",{bubbles:true}));
+    },input);
+  };
+  const confirm=".import-dialog .primary";
+  const close='.import-dialog [title="Close"]';
+  const dismiss=async()=>{await click(close);await page.waitForSelector(".import-dialog",{hidden:true});};
+  await pick([file(recent)]);
+  await page.waitForSelector(".import-results");
+  assert.equal(await page.$eval(".import-dialog select",e=>e.value),"messenger");
+  await dismiss();
+  await pick([file(older,2),file(recent)]);
+  await page.waitForSelector(".import-results");
+  assert.match(await page.$eval(".stats",e=>e.innerText),/8/);
+  assert.match(await page.$eval(".import-summary",e=>e.textContent),/4 missing/);
+  await click(".import-results > details > summary");
+  await page.waitForFunction(()=>document.querySelector(".samples")?.innerText.includes("മലയാളം 🎉 café 東京"));
+  await click(".import-dialog .check input");
+  await page.waitForFunction(()=>document.querySelector(".import-warnings")?.innerText.includes("Original text encoding"));
+  assert.ok(!await page.$eval(".samples",e=>e.textContent.includes("🎉")));
+  await dismiss();
+  await pick([await messengerZip()]);
+  await page.waitForSelector(".pick-list");
+  assert.match(await page.$eval(".chat-picker legend",e=>e.textContent),/Messenger/);
+  await page.setViewport({width:320,height:700});
+  await click(".pick-list label:nth-child(1) input");
+  await click(".pick-list label:nth-child(2) input");
+  await capture("selection");
+  if(audit) await audit("Messenger selection");
+  await click(confirm);
+  await page.waitForSelector(".import-results");
+  assert.equal(await page.$eval(".import-summary p:first-child",e=>e.textContent),"2 conversations · 4 files · 0 missing · 0 ambiguous · 1 link");
+  assert.ok(await page.$eval(".import-body",e=>e.scrollWidth<=e.clientWidth+1));
+  await capture("preview");
+  if(audit) await audit("Messenger preview");
+  await click(confirm);
+  await page.waitForSelector('.file-row [title="Archive"]');
+  assert.equal(await page.$('.file-row [title="Skip me"]'),null);
+  await click('.file-row [title="Café 🌻"]');
+  await page.waitForFunction(()=>document.querySelector(".image-open img")?.naturalWidth>0);
+  await click(".reactions summary");
+  assert.match(await page.$eval(".reactions",e=>e.innerText),/Zoë/);
+  await capture("viewer");
+  if(audit) await audit("Messenger viewer");
+  await click(".viewer-nav nav button:nth-child(2)");
+  await page.waitForSelector(".gallery-grid img");
+  await click(".viewer-nav nav button:nth-child(4)");
+  await page.waitForSelector(".gallery-grid .attachment");
+  await click(".viewer-nav nav button:nth-child(1)");
+  await click('header [title="Search messages"]');
+  await page.waitForSelector(".find-query input");
+  await page.type(".find-query input","café");
+  await click(".find-result button");
+  await click('.is-target [title="Message actions"]');
+  await click('.action-sheet[open] .sheet-items button:nth-child(3)');
+  await page.waitForSelector('.is-target [title="Remove bookmark"]');
+  await click('[title="Close results"]');
+  console.log("Messenger loose JSON, numbered parts, encoding override, selection, reactions, image, document, search and bookmark passed");
+}

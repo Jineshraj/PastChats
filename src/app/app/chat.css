@@ -28,6 +28,8 @@
   & .pick-list input { margin:0; flex:none; width:18px; height:18px; accent-color:var(--blue) }
   & .pick-list small { color:var(--muted); margin-left:auto; flex-shrink:0 }
   & .pick-list p { padding:10px }
+  & .message-row .reactions { margin:5px 0 0; font-size:12px; overflow-wrap:anywhere }
+  & .message-row .reactions summary { cursor:pointer; min-height:26px; padding-block:4px }
   & .message-row blockquote { border-inline-start:2px solid currentColor; padding-inline-start:8px; margin:4px 0; font-size:0.9em; overflow-wrap:anywhere }
   & .message-text .underline, & .message-text .text_link { text-decoration:underline }
   & .message-text .bold { font-weight:700 }

@@ -16,6 +16,7 @@ export const styles = ["bold","italic","underline","strikethrough","code","pre",
 export type Span = {style:typeof styles[number]; start:number; end:number};
 export type ArchiveMessage = Message & {
   attachments?: Asset[];
+  reactions?: {actor:string; reaction:string}[];
   telegram?: {id?:number; replyTo?:number; quote?:string; spans?:Span[]; hasLink?:boolean};
 };
 export type Inventory = {

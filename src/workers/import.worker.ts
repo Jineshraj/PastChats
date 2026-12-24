@@ -1,6 +1,9 @@
-import { openTelegram, telegramEntries, type TelegramChat } from "@/core/parsers/telegram";
+import { openMessenger, isMessenger, messengerEntries } from "@/core/parsers/messenger";
+import { jsonReader, type StructuredChat, type StructuredSource } from "@/core/parsers/structured";
+import type { Platform } from "@/core/platforms";
+import { openTelegram, telegramEntries } from "@/core/parsers/telegram";
 import { parseWhatsApp } from "@/core/parsers/whatsapp";
-import { previewMerge, recordMeasurements, saveImport, saveTelegram } from "@/db/library";
+import { previewMerge, recordMeasurements, saveImport, saveCollection } from "@/db/library";
 import type { MergePlan } from "@/core/merge";
 import { inspectZip, readWhatsAppZip, type ChatZip, transcriptLimit, messageLimit } from "@/core/zip";
 import { ArchiveError, cleanPath, matchAssets, report, storageCheck, type Inventory } from "@/core/archive";
@@ -19,13 +22,15 @@ const estimate = async (): Promise<StorageEstimate> => {
 let parsed: Awaited<ReturnType<typeof parseWhatsApp>> | undefined;
 let archive:ChatZip|undefined;
 let zip:Awaited<ReturnType<typeof readWhatsAppZip>>|undefined;
-let telegram:Awaited<ReturnType<typeof openTelegram>>|undefined;
-let chosen:TelegramChat[]|undefined;
+let source:StructuredSource|undefined;
+let inputBytes=0;
+let chosen:StructuredChat[]|undefined;
 let required=0;
 
-async function choose(selection:number[]) {
+async function choose(selection:number[],repair=true) {
   chosen=undefined;
-  const chats=telegram!.prepare(selection,progress);
+  if (!source) throw new ArchiveError("Choose the export again.");
+  const chats=source.prepare(selection,progress,repair);
   const first=chats[0];
   const participants=new Set<string>(),warnings=new Set<string>();
   let count=0,system=0,unknown=0,start=Infinity,end=-Infinity,fileBytes=0;
@@ -42,11 +47,13 @@ async function choose(selection:number[]) {
     required+=inv.estimated;
   }
   const available=storageCheck(required,await estimate());
-  const preview={...first.preview,count,system,unknown,start,end,participants:[...participants],warnings:[...warnings],
-    samples:chats.length===1?first.preview.samples:[]};
-  const info=report({assets:chats.flatMap(c=>c.inventory.assets),fileBytes,estimated:required,available,transcript:first.inventory.transcript});
+  const samples=chats.length===1 ? first.preview.samples :
+    chats.filter(c=>c.legacy).slice(0,3).flatMap(c=>c.preview.samples.slice(0,1));
+  const preview={...first.preview,count,system,unknown,start,end,participants:[...participants],warnings:[...warnings],samples};
+  const info=report({assets:chats.flatMap(c=>c.inventory.assets),fileBytes,estimated:required,available,
+    transcript:chats.length===1?first.inventory.transcript:chats.length+" conversations"});
   chosen=chats;
-  send({type:"preview",preview,report:info,telegram:{count:chats.length,name:first.name}});
+  send({type:"preview",preview,report:info,batch:{platform:source.platform,count:chats.length,name:first.name,legacy:chats.some(c=>c.legacy)}});
 }
 let inventory: Inventory;
 let parseTime = 0;
@@ -62,28 +69,50 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
   try {
     if (data.type === "read") {
       parsed=undefined;
-      telegram=undefined;
+      source=undefined;
       chosen=undefined;
       archive=undefined;
       zip=undefined;
       file=data.file;
+      const parts=[file,...(data.parts??[])];
+      inputBytes=parts.reduce((n,f)=>n+f.size,0);
+      if (parts.length>1 && parts.some(f=>!/^message_[1-9]\d*\.json$/i.test(f.name)))
+        throw new ArchiveError("Only Messenger JSON parts can be selected together. Choose one ZIP, TXT or Telegram JSON at a time.");
       if (/\.pastchats\.zip$/i.test(file.name)) throw new ArchiveError("Choose Backup & storage to restore a PastChats backup.");
       if (/\.zip$/i.test(data.file.name)) {
         progress(0, "Checking ZIP");
         archive=await inspectZip(file,controller.signal);
       }
-      const results=archive ? telegramEntries(archive) : [];
-      // A WhatsApp chat can itself contain a document called result.json.
-      // Never fall back to saving the entire ZIP without an explicit choice.
-      if (archive && !data.format && results.length && archive.entries.some(entry=>
-        /(?:^|\/)(?:_?chat|whatsapp[^/]*)\.txt$/i.test(cleanPath(entry.filename)))) {
-        send({type:"mixed"});
-        return;
+      if (archive) {
+        const formats:Platform[]=[];
+        if (messengerEntries(archive).length) formats.push("messenger");
+        if (telegramEntries(archive).length) formats.push("telegram");
+        if (archive.entries.some(entry=>/(?:^|\/)(?:_?chat|whatsapp[^/]*)\.txt$/i.test(cleanPath(entry.filename)))) formats.push("whatsapp");
+        if (formats.length>1 && !data.format) return send({type:"mixed",formats});
+        const format=data.format ?? formats[0];
+        if (format==="messenger") source=await openMessenger(parts,controller.signal,archive,undefined,progress);
+        else if (format==="telegram") source=await openTelegram(file,controller.signal,archive);
+        else if (!format && archive.entries.some(e=>/(?:^|\/)(?:message_\d+\.html?|messages\/)/i.test(cleanPath(e.filename))))
+          throw new ArchiveError("No supported Messenger message_1.json found. HTML, media-only ZIPs and encrypted storage downloads are unsupported.");
+      } else if (/\.json$/i.test(file.name)) {
+        progress(0,"Reading JSON");
+        if (inputBytes>transcriptLimit) throw new ArchiveError("JSON exceeds 32 MiB in total. Choose fewer messages.");
+        if (parts.length>1 || /^message_\d+\.json$/i.test(file.name))
+          source=await openMessenger(parts,controller.signal,undefined,undefined,progress);
+        else {
+          const data=await jsonReader()(file).catch(error=>{
+            if (error instanceof ArchiveError) throw error;
+            throw new ArchiveError("Invalid UTF-8 JSON. Choose Telegram result.json or Messenger message_1.json.");
+          });
+          if (isMessenger(data)) source=await openMessenger(parts,controller.signal,undefined,data,progress);
+          else if (/^result\.json$/i.test(file.name) || (data && typeof data==="object" &&
+            ("chats" in data || "left_chats" in data || ("name" in data && "messages" in data))))
+            source=await openTelegram(file,controller.signal,undefined,data);
+          else throw new ArchiveError("Unsupported JSON. Choose Telegram result.json or standard Messenger message_1.json.");
+        }
       }
-      if (archive ? results.length && data.format!=="whatsapp" : /\.json$/i.test(file.name)) {
-        progress(0,"Reading Telegram export");
-        telegram=await openTelegram(file,controller.signal,archive);
-        if (telegram.catalog.length>1) send({type:"catalog",chats:telegram.catalog});
+      if (source) {
+        if (source.catalog.length>1) send({type:"catalog",platform:source.platform,chats:source.catalog});
         else await choose([0]);
         parseTime=performance.now()-started;
         return;
@@ -91,7 +120,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       if (archive) {
         zip=await readWhatsAppZip(archive,data.order,controller.signal,progress);
       } else {
-        if (!/\.txt$/i.test(file.name)) throw new ArchiveError("Choose a WhatsApp TXT, Telegram result.json or ZIP export.");
+        if (!/\.txt$/i.test(file.name)) throw new ArchiveError("Choose WhatsApp TXT, Telegram JSON, Messenger JSON or a ZIP export.");
         if (file.size>transcriptLimit) throw new ArchiveError("TXT exceeds 32 MiB. Choose a smaller transcript.");
       }
       parsed = zip ?? await parseWhatsApp(data.file, data.order, progress,messageLimit);
@@ -104,13 +133,12 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       parseTime = performance.now()-started;
       send({ type:"preview", preview:parsed.preview, report:report(inventory),merge });
     } else if (data.type==="select") {
-      if (!telegram) throw new ArchiveError("Choose a Telegram export again.");
-      await choose(data.selection);
+      await choose(data.selection,data.repair);
       parseTime+=performance.now()-started;
-    } else if (chosen) {
+    } else if (chosen && source) {
       const before=await estimate();
       storageCheck(required,before);
-      const ids=await saveTelegram(chosen,data.name,data.parentId,file,controller.signal,progress);
+      const ids=await saveCollection(source.platform,chosen,data.name,data.parentId,{name:file.name,size:inputBytes},controller.signal,progress);
       if (ids.length===1) {
         const after=await estimate();
         const delta=before.usage===undefined || after.usage===undefined ? undefined : after.usage-before.usage;
@@ -138,7 +166,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       data.type==="read" && err instanceof RangeError ? "Transcript exceeds the 250,000 message limit. Choose a smaller export." :
       err instanceof Error && err.name === "QuotaExceededError"
         ? "Not enough browser storage. Free some space and try again."
-        : data.type === "read" ? "Could not read this file. Choose a WhatsApp TXT, Telegram result.json or a supported ZIP."
+        : data.type === "read" ? "Could not read this file. Choose WhatsApp TXT, Telegram JSON, Messenger JSON or a supported ZIP."
         : "Could not save this conversation. Check the destination folder and available browser storage.";
     send({ type:"failed", reason, retrySelection:data.type==="select" });
   } finally {

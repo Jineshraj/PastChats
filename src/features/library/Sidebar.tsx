@@ -44,7 +44,6 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, close,
         </button> : <span className="w-5 shrink-0"/>)}
         <button className="grow min-w-0" onClick={() => navigate(id)} title={name}>
           <Icon className={kind === "platform" ? "accent" : ""}/><bdi className="truncate">{name}</bdi>
-          {kind==="platform" && entry.platform==="messenger" && <small className="soon ml-auto">Coming soon</small>}
         </button>
       </div>
       {!flat && open && children.map(i => row(i, level + 1))}

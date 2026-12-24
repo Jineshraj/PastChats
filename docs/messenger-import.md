@@ -1,0 +1,29 @@
+# Facebook Messenger exports
+
+Messenger is available in the local build. The deployed beta currently includes WhatsApp and Telegram. The static guide route for this build is `/guides/messenger/`.
+
+## Export and import
+
+1. From Facebook settings, look for **Your information and permissions** in Accounts Center or Meta Account. Choose the export option and the Facebook profile used for Messenger. Labels can vary. See [Facebook Help](https://www.facebook.com/help/212802592074644).
+2. Create an export to your device. Select Messages, a date range, media quality and JSON. Leave unrelated categories unchecked. Keep all downloaded files privately. A standard export may omit encrypted conversations.
+3. For one conversation, select `message_1.json` and all its numbered parts at once. Use the files from a single thread directory. Standalone JSON has references to media, without the file bytes.
+4. For attachments or multiple threads, select a standard ZIP containing the original directory layout. A typical path is `your_facebook_activity/messages/inbox/<thread>/message_1.json`. Older layouts can begin with `messages/`. See the [Messenger file layout and encoding examples](https://getverity.report/blog/how-to-read-facebook-messenger-message-1-json).
+5. In **Import chat**, pick the file or files. For a collection, check the desired conversations and choose **Preview**. Review times in UTC, the selection count, warnings and estimated storage. If legacy encoding was detected, expand the samples and switch **Repair legacy text encoding** off to compare with the input. The selected representation is saved.
+6. Choose a Messenger destination and confirm. Reimporting creates separate conversations. The original export remains your source of truth. Browser storage can be erased. Save independent copies privately. Portable backups are unencrypted.
+
+## Data boundaries and limits
+
+- The worker detects individual Messenger documents by their shape or numbered filenames. ZIP discovery checks numbered parts in inbox, archived_threads, filtered_threads, message_requests, other_threads and spam. It prefers these folders over unrelated files of the same name. A ZIP of just one or more repacked thread directories also works at up to two directory levels. Keep the original folder hierarchy when possible. Do not mix unrelated export types.
+- Separate ZIP thread directories stay distinct even with identical titles. Loose parts must have consistent thread paths or matching title and participant data. If the export lacks IDs, identical names alone cannot prove they belong together. Select files from one folder only. A number gap triggers a warning. The app cannot detect a missing final part. Duplicate part numbers and conflicting thread identities are rejected.
+- All parts together must fit the 32 MiB UTF-8 JSON and 250,000-message budgets before selection. The parser also applies the same depth and structural complexity guards as Telegram. The ZIP limits are 1 GiB on disk and expanded, 10,000 entries, 128 MiB per file and the existing [ZIP safety rules](zip-import.md). The worker handles individual files in turn. Parsed JSON and normalized rows can still use substantially more memory than the original. Reduce the date range or number of threads on smaller devices.
+- The worker maps selected chat records into the same message store as WhatsApp and Telegram. It ignores unrelated account sections. It imports only explicit media references in the same thread and supported shared sticker paths. It never fetches external media. Standard photo, video, GIF, audio, document and sticker fields are supported. Missing or unsafe paths produce indicators. Playback still depends on the codec and browser.
+- Rows sort by millisecond timestamp. Repeated messages and timestamp ties remain separate. Equal times keep their relative order within a part, with older numbered parts considered first. Invalid dates are marked and moved to the end. At least one valid timestamp per selected chat is required. Dates and filters use UTC.
+- The participant roster includes people who did not send messages. Reactions are expandable beside the original message and are excluded from text-only copying and sharing. The reader recognizes explicit system flags, calls, membership changes, unsent markers and several group changes. Notifications exported as ordinary text can appear as normal messages. Unsupported empty rows receive a visible placeholder.
+- Legacy repair targets complete UTF-8 byte sequences represented as Latin-1 characters. The decoder rejects invalid sequences and leaves other Unicode intact. Some literal text can be ambiguous. Turn repair off before importing if the original looks better. The app does not guess arbitrary binary encodings or reconstruct missing message text.
+- Each selection is committed in one transaction after quota and per-conversation portable capacity checks. The roster and reactions are validated on restore. Use this build or a later compatible build to restore Messenger data.
+
+## Unsupported variations and testing
+
+HTML, account-only JSON, secure storage downloads with a different schema, encrypted or split ZIP volumes, unsupported directory layouts and multiple ZIP files selected at once are outside this importer. It does not combine different downloads automatically. Interactive effects, full edit history and all custom event types are not reproduced. No account credentials or decryption keys are needed.
+
+The synthetic tests in `tests/messenger.test.mjs` cover legacy text, ordering, media boundaries, bookmarks, backup restore, quota rollback and large histories. Run `npm test` after a local build. The [browser readiness checks](release-readiness.md) run WhatsApp, Telegram and Messenger in one temporary profile. They use generated data from `tests/messenger-fixture.mjs`. Avoid placing a real export in this repository.

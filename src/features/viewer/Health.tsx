@@ -15,6 +15,7 @@ export function Health({summary:s,imports}:{summary:ImportSummary;imports?:Impor
     <dialog ref={ref} className="health" aria-label="Archive health report">
       <div className="flex justify-between items-center"><h2>Archive health report</h2><button title="Close" onClick={()=>ref.current?.close()}><X/></button></div>
       <p>{r?.transcript ?? "WhatsApp TXT"}</p>
+      {s.roster && <p>Messenger · Timestamps in UTC</p>}
       <dl>
         <dt>Messages</dt><dd>{s.count.toLocaleString()}</dd>
         <dt>Participants</dt><dd>{s.participants.length}</dd>

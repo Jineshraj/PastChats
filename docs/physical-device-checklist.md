@@ -42,6 +42,9 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 - [ ] Try an ordinary chat ZIP in Restore. Expect an error and no new records. Cancel a valid restore before completion. Confirm the prior library is still intact after reopening. If the save already completed, record the outcome.
 - [ ] Reimport a transcript into its existing chat. Check overlap counts, the default to keep repeats and the opt-in skip option. Check that a cancelled merge leaves the old conversation unchanged.
 
+- [ ] In the Messenger test build, use synthetic numbered JSON files from one thread. Confirm the mobile file picker allows multiple files, or try a single ZIP. Check UTC dates, original and repaired text, reactions and participant names.
+- [ ] Choose two Messenger conversations from a synthetic ZIP. Leave a third unchecked. Check that only the chosen chats and referenced files appear. Reopen offline, then verify bookmarks and reactions on restore in a disposable profile.
+
 ## Offline, resource pressure and updates
 
 - [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Public guides need connectivity.

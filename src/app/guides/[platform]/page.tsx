@@ -18,10 +18,10 @@ export default async function Guide({ params }: Route) {
     <h1>How to export {name} chats</h1>
     <p>{platform==="whatsapp" ? "PastChats reads WhatsApp UTF-8 TXT and ZIP exports from Android and iPhone. Keep the original export even after importing it."
       : platform==="telegram" ? "Use Telegram Desktop on a computer. PastChats reads JSON from one chat or many. HTML exports are unsupported."
-      : `This guide helps you save your own copy. PastChats supports ${name} folders only. It cannot import JSON or HTML exports.`}</p>
+      : "PastChats supports standard Facebook Messenger message_1.json files, numbered parts and ZIPs. HTML, split ZIP volumes and separate encrypted storage downloads are unsupported."}</p>
     <ol>{guide.steps.map(step => <li key={step}>{step}</li>)}</ol>
     <p>{guide.tip}</p>
-    {platform==="telegram" && <p>Keep the original export private. Browser storage can be erased and portable backups are unencrypted. <a href="/app/#telegram">Open Telegram in PastChats</a></p>}
+    {platform!=="whatsapp" && <p>Keep the original export private. Browser storage can be erased and portable backups are unencrypted. <a href={"/app/#"+platform}>Open {name} in PastChats</a></p>}
     <p><a href={guide.source} rel="noreferrer">{name} help</a> · <a href={`/${platform}/`}>{name} archives</a></p>
   </article></Publication>;
 }

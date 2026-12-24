@@ -1164,3 +1164,51 @@ The first 320-pixel screenshots showed singular counts using plural wording and 
 ### Known limits and release boundary
 
 The importer reads bounded JSON in a worker, so a large parsed document can still use much more memory than its file size. The 32 MiB transcript and 250,000-message limits apply to the whole export before selection. ZIP safety limits remain in place. Reimport creates new Telegram conversations. HTML, Telegram incremental merges, interactive objects, full edit histories and exact reproduction of every entity or codec are outside this pass. The [Telegram guide and compatibility notes](docs/telegram-import.md) document these limits. Physical phones and user-owned exports remain unverified. The Telegram build is local and pending approval. No deployment or Messenger implementation was performed.
+
+## Telegram release and Facebook Messenger JSON support
+
+### Approved Telegram release
+
+Committed the approved Telegram implementation as [0ab3298](https://github.com/Jineshraj/PastChats/commit/0ab3298f125b66efa7ff074ce69b9e450d77d91b) with the requested subject. The GitHub main reference matched the full local commit ID after the push. Git reported a clean working tree. The beta was built from that revision before any Messenger changes.
+
+The local beta package passed the static file checks with 83 files, 12 noindex HTML documents, no sitemap and the expected workspace HTML. The Chrome checks covered WhatsApp, Telegram, offline reload and mobile layout before upload. Cloudflare's narrow dashboard had hidden Create deployment under More actions. We opened that menu, verified the existing beta project and used Direct Upload. Pages confirmed all 83 files including the headers file, followed by deployment success.
+
+The live route checks followed the redirects to /app/, matched the workspace HTML to the local package and checked the security headers, worker connection policies, cache control, manifest type and indexing directives. The sitemap and missing resources returned 404. A new browser profile imported synthetic WhatsApp text, reloaded offline and searched for Malayalam. Still offline, it imported one conversation from a Telegram ZIP, decoded a local image, saved a bookmark, reloaded and opened Links. There were no unexpected requests. The stable unlisted site remains publicly reachable. Close all workspace tabs and installed windows before reopening to activate an update. Clearing site data risks losing the library.
+
+### Messenger format detection and selection
+
+The previous worker assumed a single input file and treated standalone JSON as Telegram. A Messenger download can split one thread into message_1.json and higher numbered parts. Each thread directory can start over at part one. We extended the local file picker and worker request to carry multiple numbered JSON files from one thread. Non-numbered files must be selected individually. For ZIPs the parser recognizes numbered transcripts, groups files by directory and gives the standard chat locations priority over similarly named account files. Conflicting platform signatures prompt for a format. The importer does not send chat data to a server.
+
+We moved the bounded UTF-8 JSON decoder and selection logic into a shared module. The worker applies the 32 MiB JSON limit and the structural complexity budget across the entire batch, preventing a split export from multiplying those limits. It checks the 250,000-message limit before selection and applies existing ZIP directory, expansion, entry, extraction, CRC and per-file limits. The same conversation picker, storage estimate, portable backup budget and outer transaction now serve both structured formats. WhatsApp keeps its existing text parser and merge path.
+
+A full export can include profile records, account history and unrelated messages. Only recognized chat parts are decoded. Only explicitly selected threads are normalized and saved. Attachments resolve within the selected thread, with a narrow exception for a shared sticker directory. No basename fallback or remote loading is used. Missing media stays visible when importing JSON alone. Tests used same-named photos in different threads, a foreign thread path, an unsafe parent path, an external URL and unrelated account files, including a misleading message_1.json. The resulting library contained only the selected data.
+
+### Ordering, participants, reactions and encoding
+
+Sorting part names as strings would place part ten before part two. Concatenating the export in file selection order would also scramble history. We check numeric part identities, reject duplicates and conflicting threads, warn about detectable gaps and order messages by UTC milliseconds. Equal timestamps and repeated content are retained. Rows without a usable date are flagged and placed at the end. A conversation without any usable timestamp is rejected. A final missing part cannot be inferred from numbering alone.
+
+The original backup validator rebuilt the participant list from senders. That would reject a Messenger thread containing somebody who had never spoken. The summary now retains the explicit Messenger roster. Restore validates the roster and combines it with actual senders when checking the participant set. Reaction pairs are validated separately and displayed below the message with an expandable actor list. The normal message body remains available for text-only copy and sharing. System events, membership changes, calls and unsent markers use the existing read-only timeline.
+
+Some older JSON files represent each UTF-8 byte as a separate Latin-1 character. Reinterpreting whole strings would damage valid Unicode next to those bytes. The repair function considers complete candidate sequences, uses strict decoding and leaves invalid runs untouched. The preview offers an original-text option whenever a possible repair is detected. This is heuristic. Users should compare the preview with the original before saving. We preserved custom conversation names across preview changes.
+
+### Review findings
+
+The first phone-size preview showed one long transcript path alongside totals from multiple conversations. The batch preview now identifies the number of conversations instead, while Health retains the individual transcript location. Collections with possible encoding errors also show short message samples. We restricted WhatsApp-specific attachment marker removal to WhatsApp conversations so literal text in the other two formats is left intact.
+
+The [Messenger guide](docs/messenger-import.md) covers the supported layouts, UTC dates, storage risks, missing parts and encoding choices. The Meta help site blocked direct automated retrieval, so the guide flags variations in menu labels. We used public layout examples and synthetic exports for compatibility checks. No personal Facebook account was accessed.
+
+### Compatibility checks and stopping point
+
+The optimized local staging build, TypeScript check and all 60 automated tests passed with no skips. The six Messenger cases use synthetic exports. They cover shuffled numbered parts, gaps through part ten, conflicting identities, repeated rows, mixed Unicode and legacy bytes, reactions, malformed input and media path boundaries. Storage tests checked rollback after a quota failure, preservation of earlier conversations and portable restore of participants, reactions, bookmarks and image bytes.
+
+Chrome 159, Firefox 161 and Edge 159 passed the mixed-library checks. We imported WhatsApp text and a ZIP with an image, a standalone Telegram chat and a selection from a Telegram collection. For Messenger we tried single and multipart JSON, compared the original text option and selected two of three ZIP threads. We checked reaction details, an inline photo, the document gallery, search and bookmarks. We stopped the local server and reloaded offline. Saved data remained available and the test reported no unexpected requests.
+
+A final preview test failed when it read both paragraphs as one string. The browser returned “1 linkEstimated space” because textContent concatenated the counts and storage estimate. We scoped the assertion to the first paragraph and checked the entire summary, including the singular link label. The Chrome rerun passed. The accessibility scan reported no violations across 17 sampled pages and workspace states. We also reviewed the narrow layout at 320 CSS pixels.
+
+Measurements from individual local runs with synthetic data are useful for comparison, but vary by machine.
+
+- Decoding and normalizing 100,000 Messenger messages took 1,216 ms, excluding media extraction and database writes.
+- Four searches over 105,000 WhatsApp messages took 405, 177, 178 and 178 ms. The regression checks also covered filters, scoped search, long jumps, reading position, focus mode, text size and the sharing fallback.
+- The large portable backup measured 69,507,435 bytes. Export took 3,375 ms, verification 2,936 ms and restore 4,549 ms. Media hashes and bookmarks survived. The offline, merge and PWA tests also passed, including database migration from version 1 to 4, recovery from a broken update and activation after closing older tabs.
+
+Messenger remains local and pending approval. Testing used synthetic data and desktop browsers with narrow viewports. Physical phones and a real personal export remain unverified. Messenger dates display in UTC. Reimporting creates separate conversations. HTML exports, separate encrypted storage downloads and split ZIP volumes are unsupported. Only the approved Telegram revision was pushed and deployed. No Instagram work was started.

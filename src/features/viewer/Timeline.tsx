@@ -50,12 +50,13 @@ function formatted(row:SavedMessage, text:string) {
   return [...parts,text.slice(pos)];
 }
 
-function MessageRow({ row, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
+function MessageRow({ row, platform, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
+  platform:Conversation["platform"];
   row:SavedMessage; perspective?:string; color:number; marked:boolean; selected:boolean;
   select:()=>void; bookmark:()=>void; query?:string; selecting:boolean; copy:()=>void; share:()=>void;
 }) {
   const mine = row.sender && row.sender === perspective;
-  const text = row.attachments && !row.telegram && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
+  const text = row.attachments && platform==="whatsapp" && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
   return <>
     {row.startsDay && row.timestamp !== null && <div className="day-label"><span>{displayDate.format(row.timestamp)}</span></div>}
     <article className={row.type + (mine ? " mine" : "")} title={row.originalTimestamp || "Unrecognized entry"}>
@@ -79,6 +80,10 @@ function MessageRow({ row, perspective, color, marked, selected, select, bookmar
       {row.telegram?.replyTo!==undefined && <blockquote>Reply to <bdi>{row.telegram.quote || "message #"+row.telegram.replyTo}</bdi></blockquote>}
       {row.attachments?.map((a,i) => <Attachment key={i} asset={a} id={row.conversationId}/>)}
       <div className="message-text" dir="auto">{query?<Highlight text={text} query={query}/>:formatted(row,text)}</div>
+      {!!row.reactions?.length && <details className="reactions">
+        <summary>{[...new Set(row.reactions.map(r=>r.reaction))].slice(0,5).join(" ")} · {row.reactions.length} {row.reactions.length===1?"reaction":"reactions"}</summary>
+        {row.reactions.map((r,i)=><div key={i}>{r.reaction} <bdi>{r.actor}</bdi></div>)}
+      </details>}
     </article>
   </>;
 }
@@ -215,7 +220,7 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
           return <div key={v.key} ref={row ? virtual.measureElement : undefined}
             data-index={v.index} className={"message-row"+(target?.sequence===v.index?" is-target":"")+(selected.has(v.index)?" is-selected":"")}
             style={{ transform: "translateY(" + v.start + "px)" }}>
-            {row ? <MessageRow row={row} perspective={perspective}
+            {row ? <MessageRow row={row} platform={conversation.platform} perspective={perspective}
               selecting={selected.size>0} copy={()=>actions.current?.copy(row)} share={()=>actions.current?.share(row)}
               marked={!!marks?.has(row.sequence)} selected={selected.has(row.sequence)}
               query={matches(target,row.sequence) ? target?.query : undefined} select={()=>toggle(row)}

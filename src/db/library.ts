@@ -1,6 +1,6 @@
 import Dexie, { liveQuery, type Table } from "dexie";
 import { buildPage, packPage, unpackPage, PAGE } from "../core/search.ts";
-import type { TelegramChat } from "../core/parsers/telegram.ts";
+import type { StructuredChat, StructuredPlatform } from "../core/parsers/structured.ts";
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
 import { ArchiveError, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
@@ -167,7 +167,7 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
 export async function saveImport(name: string, parentId: string, preview: Preview, messages: ArchiveMessage[],
   signal: AbortSignal, progress: (percent: number, stage: string) => void,
   inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>, source?:ImportRecord,
-  merge?:MergePlan, recover=false, platform:"whatsapp"|"telegram"="whatsapp") {
+  merge?:MergePlan, recover=false, platform:"whatsapp"|StructuredPlatform="whatsapp") {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
   return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
@@ -303,7 +303,7 @@ export async function saveImport(name: string, parentId: string, preview: Previe
 
 // Nested saveImport transactions join this parent transaction. A quota
 // failure, cancellation or failed capacity check rolls back every chosen chat.
-export async function saveTelegram(chats:TelegramChat[], name:string, parentId:string, file:File,
+export async function saveCollection(platform:StructuredPlatform, chats:StructuredChat[], name:string, parentId:string, file:{name:string;size:number},
   signal:AbortSignal, progress:(percent:number,stage:string)=>void) {
   if (!chats.length) throw new ArchiveError("Choose at least one chat.");
   return db.transaction("rw",[db.folders,db.conversations,db.messages,db.assets,db.files,db.searchPages],async()=>{
@@ -316,7 +316,7 @@ export async function saveTelegram(chats:TelegramChat[], name:string, parentId:s
       const source={file:file.name,bytes:file.size,at,order:"YMD",transcript:chat.inventory.transcript,
         start:0,received:chat.messages.length,skipped:0,recovered:0};
       ids.push(await saveImport(chats.length===1 ? name : chat.name,parentId,chat.preview,chat.messages,
-        signal,update,chat.inventory,chat.read,source,undefined,false,"telegram"));
+        signal,update,chat.inventory,chat.read,source,undefined,false,platform));
     }
     signal.throwIfAborted();
     return ids;

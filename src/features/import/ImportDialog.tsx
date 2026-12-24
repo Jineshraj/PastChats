@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { FileText, LockKeyhole, TriangleAlert, Upload, X } from "lucide-react";
 import { pathTo, type Item } from "@/core/library";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
+import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
 import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
 import type { MergePlan } from "@/core/merge";
@@ -45,13 +46,17 @@ export function ImportDialog({ items, destination, close, done }: Props) {
   const [file, setFile] = useState<File>();
   const [order, setOrder] = useState<DateChoice>("auto");
   const [title, setTitle] = useState("");
+  const customTitle=useRef(false);
   const [catalog,setCatalog]=useState<ChatChoice[]>();
   const [selection,setSelection]=useState(new Set<number>());
-  const [telegramCount,setTelegramCount]=useState(0);
-  const [mixed,setMixed]=useState(false);
-  const [format,setFormat]=useState<"whatsapp"|"telegram">();
-  const telegram=!!catalog || telegramCount>0;
-  const platform=telegram?"telegram":"whatsapp";
+  const [batchCount,setBatchCount]=useState(0);
+  const [platform,setPlatform]=useState<Platform>("whatsapp");
+  const [mixed,setMixed]=useState<Platform[]>([]);
+  const [format,setFormat]=useState<Platform>();
+  const [parts,setParts]=useState<File[]>([]);
+  const [legacy,setLegacy]=useState(false);
+  const [repair,setRepair]=useState(true);
+  const bytesChosen=(file?.size??0)+parts.reduce((n,f)=>n+f.size,0);
   const folders=items.filter(i=>i.kind!=="conversation" && i.platform===platform);
   const [location,setFolder]=useState(destination);
   const folder=folders.some(f=>f.id===location)?location:platform;
@@ -84,11 +89,16 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     worker.current = null;
   }
 
-  function read(input: File, choice: DateChoice, id:string, selectedFormat?:"telegram"|"whatsapp") {
+  function read(input: File, choice: DateChoice, id:string, selectedFormat?:Platform, extra:File[]=[]) {
     worker.current?.terminate();
-    setMixed(false);
+    setMixed([]);
+    customTitle.current=false;
+    setPlatform("whatsapp");
+    setLegacy(false);
+    setRepair(true);
+    setParts(extra);
     setFormat(selectedFormat);
-    setTelegramCount(0);
+    setBatchCount(0);
     setCatalog(undefined);
     setSelection(new Set());
     setMerge(undefined);
@@ -101,7 +111,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     setError("");
     setPercent(0);
     setStage("Opening file");
-    if (!/\.(txt|zip|json)$/i.test(input.name) || !input.size) return fail("Choose a WhatsApp TXT, Telegram result.json or ZIP export.");
+    if (!/\.(txt|zip|json)$/i.test(input.name) || !input.size) return fail("Choose a WhatsApp TXT, Telegram or Messenger JSON, or one ZIP. HTML is unsupported.");
     setStatus("reading");
     const unavailable = () => fail("Import worker unavailable. Reopen the library and try again.");
     try {
@@ -112,24 +122,34 @@ export function ImportDialog({ items, destination, close, done }: Props) {
         if (worker.current !== w) return;
         switch (data.type) {
           case "progress": setStage(data.stage); return setPercent(data.percent);
-          case "mixed": setMixed(true); setStatus("idle"); return;
-          case "catalog": setCatalog(data.chats); setStatus("idle"); return;
+          case "mixed": setMixed(data.formats); setStatus("idle"); return;
+          case "catalog": setPlatform(data.platform); setCatalog(data.chats); setStatus("idle"); return;
           case "preview":
-            if (data.telegram) {
-              setTelegramCount(data.telegram.count);
-              setTitle(data.telegram.name);
+            if (data.batch) {
+              setPlatform(data.batch.platform);
+              setBatchCount(data.batch.count);
+              setLegacy(data.batch.legacy);
+              if (!customTitle.current) setTitle(data.batch.name);
               setTarget("");
             }
             setReport(data.report); setPreview(data.preview); setMerge(data.merge); setStatus("idle"); return;
           case "cancelled": return close();
           case "failed":
-            if (data.retrySelection) { setError(data.reason); setStatus("idle"); return; }
+            if (data.retrySelection) { setPreview(undefined); setReport(undefined); setError(data.reason); setStatus("idle"); return; }
             return fail(data.reason);
           case "saved": return done(data.id);
         }
       };
-      w.postMessage({ type: "read", file: input, order: choice, target:id, format:selectedFormat } satisfies ImportRequest);
+      w.postMessage({ type: "read", file: input, parts:extra, order: choice, target:id, format:selectedFormat } satisfies ImportRequest);
     } catch { unavailable(); }
+  }
+
+  function prepare(fixText:boolean) {
+    setError("");
+    setStatus("reading");
+    setStage("Preparing preview");
+    setPercent(0);
+    worker.current?.postMessage({type:"select",selection:catalog?[...selection].sort((a,b)=>a-b):[0],repair:fixText} satisfies ImportRequest);
   }
 
   function cancel() {
@@ -138,18 +158,15 @@ export function ImportDialog({ items, destination, close, done }: Props) {
     worker.current?.postMessage({ type: "cancel" } satisfies ImportRequest);
   }
   const picking=catalog && !preview;
+  const fileCount=report ? report.counts.available+report.counts.unsupported : 0;
   const ready = preview && !preview.needsChoice && preview.start !== null &&
-    (target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder)) && !saving;
+    (target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder)) && status==="idle";
 
   return <dialog className="import-dialog" ref={dialog} aria-labelledby="import-title" onCancel={e => { e.preventDefault(); cancel(); }}>
     <form onSubmit={event => {
       event.preventDefault();
       if (picking && selection.size && status==="idle") {
-        setError("");
-        setStatus("reading");
-        setStage("Preparing preview");
-        setPercent(0);
-        worker.current?.postMessage({type:"select",selection:[...selection].sort((a,b)=>a-b)} satisfies ImportRequest);
+        prepare(repair);
         return;
       }
       if (!ready) return;
@@ -159,59 +176,61 @@ export function ImportDialog({ items, destination, close, done }: Props) {
       worker.current?.postMessage({ type: "save", name: title.trim(), parentId: folder, skip, recover } satisfies ImportRequest);
     }}>
       <div className="flex items-center justify-between">
-        <h2 id="import-title">{telegram?(telegramCount===1?"Import Telegram chat":"Import Telegram chats"):preview?"Import WhatsApp chat":"Import chat"}</h2>
+        <h2 id="import-title">{catalog || preview ? "Import "+platforms[platform]+(catalog && batchCount!==1?" chats":" chat") : "Import chat"}</h2>
         <button type="button" title="Close" onClick={cancel}><X/></button>
       </div>
       <div className="import-body grid gap-3">
         <label className={"file-picker"+(file?" picked":"")}>
           {file ? <FileText/> : <Upload/>}
-          <strong>{file?.name ?? "Choose a chat export"}</strong>
-          <p>{file ? bytes(file.size)+" · Choose a different file" : "WhatsApp TXT · Telegram result.json · ZIP"}</p>
-          <input aria-label="WhatsApp TXT, Telegram JSON or ZIP file" type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
+          <strong>{parts.length?(parts.length+1)+" Messenger parts":file?.name ?? "Choose a chat export"}</strong>
+          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : "WhatsApp · Telegram · Messenger"}</p>
+          <input aria-label="Chat export or Messenger JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
             onChange={e => {
-              const selected = e.target.files?.[0];
+              const [selected,...extra]=Array.from(e.target.files??[]);
               if (!selected) return;
               e.target.value = "";
               setTitle(selected.name.replace(/\.(txt|zip)$/i, "").replace(/^WhatsApp Chat with /i, "").slice(0,200));
               setTarget("");
               setFolder(destination);
-              read(selected, "auto", "");
+              read(selected, "auto", "",undefined,extra);
             }}/>
         </label>
-        {!file && <p>UTF-8 TXT or JSON up to 32 MiB · ZIP up to 1 GiB.</p>}
-        {(!file || file.size>=16*1024**2 || (report?.fileBytes ?? 0)>=128*1024**2 || error) &&
+        {!file && <p>TXT or JSON up to 32 MiB total · One ZIP up to 1 GiB.</p>}
+        {(!file || bytesChosen>=16*1024**2 || (report?.fileBytes ?? 0)>=128*1024**2 || error) &&
           <p className="memory-warning">Large files can exhaust memory. A 1 GiB test used about 1.8 GiB of browser memory. On phones, try exporting without media.</p>}
-        {(!file || error || (file && file.size>=16*1024**2)) && <details className="import-limits">
+        {(!file || error || (file && bytesChosen>=16*1024**2)) && <details className="import-limits">
           <summary>File limits and supported formats</summary>
-          <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. For Telegram media, ZIP the original folders with result.json. HTML and Messenger imports are unavailable.</p>
+          <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. Choose WhatsApp TXT, Telegram result.json or Messenger message_1.json and its numbered parts together. For media, use one ZIP with the original folders. HTML and separate encrypted storage downloads are unsupported.</p>
         </details>}
         {error && <p role="alert">{error}</p>}
-        {mixed && file && <div className="grid gap-2">
+        {mixed.length>0 && file && <div className="grid gap-2">
           <strong>Which app created this ZIP?</strong>
-          <p>It contains both result.json and a possible WhatsApp transcript. Choose WhatsApp only for a WhatsApp export. It keeps all other files in the ZIP, including unrelated data.</p>
-          <div className="flex gap-2">
-            <button type="button" className="btn" onClick={()=>read(file,"auto","","telegram")}>Telegram</button>
-            <button type="button" className="btn" onClick={()=>read(file,"auto","","whatsapp")}>WhatsApp</button>
+          <p>More than one transcript type was found. WhatsApp keeps all other files in the ZIP, including unrelated data.</p>
+          <div className="flex gap-2 flex-wrap">
+            {mixed.map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto","",kind)}>{platforms[kind]}</button>)}
           </div>
         </div>}
         {preview && <PreviewDetails preview={preview}/>}
-        {picking && <ChatPicker chats={catalog} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
+        {picking && <ChatPicker platform={platform} chats={catalog} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
+        {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
+          onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
+        {platform==="messenger" && preview && <p>Times shown in UTC. Each import creates new conversations.</p>}
         {catalog && preview && <div className="flex items-center justify-between">
-          <strong>{telegramCount} selected</strong>
-          <button type="button" className="btn" disabled={saving} onClick={()=>{setPreview(undefined);setReport(undefined);}}>Change selection</button>
+          <strong>{batchCount} selected</strong>
+          <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>
         </div>}
         {file && preview && <>
-          {!telegram && chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
+          {platform==="whatsapp" && chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
             setTarget(e.target.value); read(file,order,e.target.value,format);
           }}>
             <option value="">New conversation</option>
             {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
           </select></label>}
-          {!target && telegramCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => setTitle(e.target.value)}/></label>}
+          {!target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
           {!target && <label>Destination folder<select value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}
             </select></label>}
-          {!telegram && <details className="date-options" key={preview?.needsChoice?"required":"optional"}
+          {platform==="whatsapp" && <details className="date-options" key={preview?.needsChoice?"required":"optional"}
             open={!!preview?.needsChoice || preview?.start===null}>
             <summary>{preview?.needsChoice?"Choose date order": "Date order · "+(preview?.order ?? orders[order])}</summary>
             <label><span className="sr-only">Date order</span><select disabled={saving} value={order} onChange={e => read(file, e.target.value as DateChoice,target,format)}>
@@ -234,7 +253,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
             <p>If the chat would exceed backup limits, the merge stops without saving.</p>
           </div>}
           {preview && report && <div className="import-summary">
-            {(report.transcript || report.counts.missing>0 || report.groups.Links>0) && <p>{report.transcript && <bdi>{report.transcript} · </bdi>}{report.counts.available + report.counts.unsupported} files · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} links</p>}
+            {(report.transcript || report.counts.missing>0 || report.groups.Links>0) && <p>{report.transcript && <bdi>{report.transcript} · </bdi>}{fileCount} {fileCount===1?"file":"files"} · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} {report.groups.Links===1?"link":"links"}</p>}
             <p>Estimated space {bytes(report.estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " available"}</p>
           </div>}
         </>}
@@ -243,7 +262,7 @@ export function ImportDialog({ items, destination, close, done }: Props) {
       {file && <div className="import-footer flex items-center gap-2">
         {status !== "idle" && <span role="status">{status === "cancelling" ? "Cancelling…" : stage + " " + percent + "%"}<progress max={100} value={percent}/></span>}
         <button className="btn ml-auto" type="button" onClick={cancel} disabled={status === "cancelling"}>Cancel</button>
-        <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":telegramCount>1?"Import "+telegramCount+" chats":"Import chat"}</button>
+        <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":batchCount>1?"Import "+batchCount+" chats":"Import chat"}</button>
       </div>}
     </form>
   </dialog>;

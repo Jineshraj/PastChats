@@ -162,6 +162,8 @@ async function test() {
   await click('.backup-dialog [title="Close"]');
   const {checkTelegram}=await import("./telegram-browser.mjs");
   await checkTelegram(page,click,mode==="audit"?audit:null);
+  const {checkMessenger}=await import("./messenger-browser.mjs");
+  await checkMessenger(page,click,mode==="audit"?audit:null);
   await page.setViewport({width:360,height:740});
   await page.waitForSelector(".expand",{visible:true});
   if(process.argv.includes("--screenshots")) await page.screenshot({path:".cache/readiness/chat.png"});
@@ -174,6 +176,8 @@ async function test() {
   await exited;
   await page.reload({waitUntil:"domcontentloaded"});
   await page.waitForSelector(".chat-scroll article");
+  await page.waitForSelector(".reactions");
+  await page.waitForSelector('[title="Remove bookmark"]');
   await click('header [title="Bookmarks"]');
   await click(".find-result button");
   await page.waitForSelector('.is-target [title="Remove bookmark"]');

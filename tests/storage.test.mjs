@@ -23,7 +23,7 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   const readMixed={type:"read",file:mixed,order:"auto"};
   assert.equal((await request(readMixed)).type,"mixed");
   const telegram=await request({...readMixed,format:"telegram"});
-  assert.equal(telegram.telegram.name,single.name);
+  assert.equal(telegram.batch.name,single.name);
   assert.equal(telegram.report.unlinked,0);
   const whatsapp=await request({...readMixed,format:"whatsapp"});
   assert.equal(whatsapp.preview.count,1);

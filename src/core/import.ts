@@ -1,20 +1,22 @@
+import type { StructuredPlatform } from "./parsers/structured.ts";
+import type { Platform } from "./platforms.ts";
 import type { DateChoice, Preview } from "./parsers/whatsapp.ts";
 import type { ArchiveMessage, Report } from "./archive.ts";
 import type { MergePlan } from "./merge.ts";
 
 export type SavedMessage = ArchiveMessage & { conversationId: string };
-export type ImportSummary = Omit<Preview, "samples" | "needsChoice"> & { report?: Report };
+export type ImportSummary = Omit<Preview, "samples" | "needsChoice"> & { report?: Report; roster?:string[] };
 export type ChatChoice = {name:string; count:number};
 export type ImportRequest =
-  | { type:"select"; selection:number[] }
-  | { type: "read"; file: File; order: DateChoice; target?:string; format?:"whatsapp"|"telegram" }
+  | { type:"select"; selection:number[]; repair?:boolean }
+  | { type: "read"; file: File; parts?:File[]; order: DateChoice; target?:string; format?:Platform }
   | { type: "save"; parentId: string; name: string; skip?:boolean; recover?:boolean }
   | { type: "cancel" };
 
 export type ImportResponse =
-  | { type:"mixed" }
-  | { type:"catalog"; chats:ChatChoice[] }
-  | { type: "preview"; preview: Preview; report: Report; merge?:MergePlan; telegram?:{count:number; name:string} }
+  | { type:"mixed"; formats:Platform[] }
+  | { type:"catalog"; platform:StructuredPlatform; chats:ChatChoice[] }
+  | { type: "preview"; preview: Preview; report: Report; merge?:MergePlan; batch?:{platform:StructuredPlatform; count:number; name:string; legacy:boolean} }
   | { type: "progress"; percent: number; stage: string }
   | { type: "failed"; reason: string; retrySelection?:boolean }
   | { type: "cancelled" }

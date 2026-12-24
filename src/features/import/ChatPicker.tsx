@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { platforms, type Platform } from "@/core/platforms";
 import type { ChatChoice } from "@/core/import";
 
 const pageSize=50;
 
-export function ChatPicker({chats,selected,change,disabled}:{
-  chats:ChatChoice[]; selected:Set<number>; change:(value:Set<number>)=>void; disabled:boolean;
+export function ChatPicker({platform,chats,selected,change,disabled}:{
+  platform:Platform; chats:ChatChoice[]; selected:Set<number>; change:(value:Set<number>)=>void; disabled:boolean;
 }) {
   const [page,setPage]=useState(0);
   const [query,setQuery]=useState("");
@@ -12,7 +13,7 @@ export function ChatPicker({chats,selected,change,disabled}:{
   const matches=chats.map((chat,index)=>({...chat,index})).filter(c=>c.name.normalize().toLowerCase().includes(needle));
   const visible=matches.slice(page*pageSize,(page+1)*pageSize);
   return <fieldset className="chat-picker" disabled={disabled}>
-    <legend>Choose Telegram chats · {selected.size} selected</legend>
+    <legend>Choose {platforms[platform]} chats · {selected.size} selected</legend>
     <p>Only selected conversations and their referenced files will be saved.</p>
     {chats.length>8 && <input type="search" aria-label="Filter conversations" placeholder="Find a chat" spellCheck={false}
       autoComplete="off" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}}/>}
