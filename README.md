@@ -34,7 +34,7 @@ See [transcript parsing](docs/whatsapp-import.md), [ZIP and media handling](docs
 
 ## Publishing
 
-For Cloudflare Pages, set `SITE_URL` to the final HTTPS origin and use `npm run build:pages`. The build prepares `out/` with the workers, offline shell and matching security headers. Local `npm run build` defaults to `http://localhost:3000` for metadata. See [Pages setup and release checks](docs/cloudflare-pages.md). No public deployment has been made.
+For the unlisted public beta, set `SITE_URL` to the assigned HTTPS origin and use `npm run build:beta`. Upload only the generated beta package's `out/` directory. The ordinary `npm run build:pages` export at the repository root includes a sitemap and permits indexing of public pages. Local `npm run build` defaults to `http://localhost:3000` for metadata. See [Pages setup and release checks](docs/cloudflare-pages.md).
 
 ## v0.1.0 beta
 

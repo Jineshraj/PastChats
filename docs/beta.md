@@ -1,6 +1,6 @@
 # PastChats v0.1.0 beta preparation
 
-**Local test candidate. Public launch on hold.** The baseline is [Milestone 6](https://github.com/Jineshraj/PastChats/commit/bbf5230f76f1145de175ddbf9d09db7b33b758a0). The generated staging artifact uses a reserved hostname. No preview upload, DNS change, Access setup or production deployment has taken place.
+**Unlisted public beta.** The baseline is [Milestone 6](https://github.com/Jineshraj/PastChats/commit/bbf5230f76f1145de175ddbf9d09db7b33b758a0). The initial local checks used a reserved hostname. After the hosting decision changed, the beta was deployed through [Cloudflare Pages Direct Upload](cloudflare-pages.md) with noindex directives and without an Access login. Use synthetic data for testing.
 
 ## Why a single backup file
 

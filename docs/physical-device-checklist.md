@@ -8,12 +8,12 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 | Phone model, OS and browser version | | |
 | Free storage before and after, in MiB | | |
 | Browser tab and installed app tested separately | | |
-| Approved HTTPS staging hostname | | |
+| Stable beta hostname confirmed (yes/no) | | |
 | Findings and issue IDs | | |
 
 ## Before testing
 
-- [ ] Confirm approval for a private staging test. Verify that an unauthorized browser cannot access the preview. Use the same protected **branch alias** for both releases in an update test. Each hash hostname is a separate origin.
+- [ ] Use the **stable beta URL** supplied directly by the project owner. Confirm it opens without sign-in. Keep the address out of public feedback. Use the same hostname for both builds in an update test. A deployment-specific URL opens a different browser storage origin.
 - [ ] Use a disposable browser profile or a test phone without personal library data. Use synthetic files only. Keep the device passcode, privacy settings and existing data intact. Stop if a test would overwrite a real backup or clear personal site data.
 - [ ] Transfer copies of `android.txt`, `ios.txt`, `ambiguous.txt`, `malformed.txt`, `invalid.txt`, `Android.zip` and `Family.zip` from [the synthetic fixtures](../tests/fixtures/). Keep ZIPs intact. Do not open the HTML sample in a separate application.
 - [ ] Record the initial library count and free space. Choose a local file destination and check cloud sync settings. Do not use a personal messaging thread to try sharing.
@@ -44,13 +44,13 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 
 ## Offline, resource pressure and updates
 
-- [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Record any difference when access credentials expire. Public guides need connectivity.
+- [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Public guides need connectivity.
 - [ ] Start with small synthetic inputs. If there is adequate space, try the optional 64 MiB [large fixture](zip-import.md) generated on a computer. Time preview, confirmation, backup and restore separately. Record memory warnings, tab reloads, browser crashes and storage change. Never fill a personal phone or assume the desktop 1 GiB ceiling is a safe target.
 - [ ] Cancel a larger save during extraction. Repeat with the app backgrounded or the screen locked. On return, expect the previous state or one complete committed conversation. Look for empty placeholders, duplicate additions and missing original files.
-- [ ] Reconnect. With a second approved staging build available, retain an old tab, then close all tabs and installed windows and relaunch on the same origin. Confirm the new build is served and the old library, search results and bookmarks survive. Repeat offline.
+- [ ] Reconnect. With a second approved beta build available, retain an old tab, then close all tabs and installed windows and relaunch on the same origin. Confirm the new build is served and the old library, search results and bookmarks survive. Repeat offline.
 - [ ] With permitted device inspection tools, inspect application requests for unexpected destinations or message and search content. Distinguish Access authentication, site asset loads and intentional guide visits. Do not attach cookies, access tokens, raw network captures or real chat screenshots to feedback.
 - [ ] Restore previous connectivity and accessibility settings. Remove only temporary test data and synthetic downloads from the disposable environment.
 
 ## Reporting
 
-Record the device, build, tab or installed mode, fixture, exact steps, expected and actual result, reproduction rate and any workaround. A reproducible data loss, content disclosure, inaccessible private preview, broken restore or persistent crash blocks broader beta distribution. Retain a known-good test backup for diagnosis. Both physical runs are pending.
+Record the device, build, tab or installed mode, fixture, exact steps, expected and actual result, reproduction rate and any workaround. A reproducible data loss, content disclosure, inaccessible workspace, broken restore or persistent crash blocks broader beta distribution. Retain a known-good test backup for diagnosis. Both physical runs are pending.

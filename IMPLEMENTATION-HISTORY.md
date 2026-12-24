@@ -1039,6 +1039,54 @@ The approved Milestone 6 baseline was committed and pushed as `bbf5230`. The bet
 
 **Fix.** The staging build makes a fresh local copy with its own Wrangler settings, global indexing restrictions, a disallowing robots file and no sitemap. The normal production export remains separate. Loopback tests confirmed that the staging workspace still loaded offline and persisted a bookmark in Chrome, Firefox and Edge. The hosting procedure requires an explicitly protected preview and stable branch alias for future tests. No Cloudflare project, access policy or public preview was created.
 
+## v0.1.0-beta.1 · GitHub tag and Cloudflare Pages checks
+
+### Publishing the approved source
+
+The pre-commit checks passed all 47 tests with zero skips. TypeScript and Git whitespace checks passed. The remote main branch still pointed to Milestone 6, and the beta tag was available. We committed the approved beta files as [`8e2c350`](https://github.com/Jineshraj/PastChats/commit/8e2c3503eea6e26610d99a477d91beb5a1877da8) and created the annotated [`v0.1.0-beta.1` tag](https://github.com/Jineshraj/PastChats/tree/v0.1.0-beta.1). One atomic push published both references. We checked that GitHub's main branch and the commit referenced by the tag matched. This published source code only. No website was deployed.
+
+### Why the first routing check failed
+
+The repository's loopback preview redirected `/app` to `/app/` but served `/app/index.html` directly with status 200. The test expected both aliases to redirect. The same discrepancy appeared for the production and staging copies. The document still carried the workspace security headers, and offline reload and search passed.
+
+We installed Wrangler 4.172.1 in the ignored local tooling cache and repeated the checks with Cloudflare's Pages emulator. It applied Pages routing and the exported `_headers` file to each build. Both aliases returned HTTP 308 followed by HTTP 200 at `/app/`. The difference came from the local servers' handling of directory indexes. No application code, redirect rule or release tag was changed.
+
+### What passed in the Pages emulator
+
+| Check | Result on the local artifacts |
+| --- | --- |
+| Public routes | The home page, guide index, three platform pages and three individual guides returned 200. A missing page, a missing worker and a direct request for `/_headers` returned 404. |
+| Workspace | The final document matched the generated Content Security Policy including the exact inline script hashes. Checks also covered no-cache, noindex, denied framing, nosniff and no-referrer. |
+| Workers and manifest | The importer, search and backup workers returned JavaScript with connections blocked. The service worker allowed same-origin connections. Worker responses required revalidation. The manifest had the expected content type. |
+| Indexing | The production sitemap returned 200. The staging sitemap returned 404 and the staging responses checked carried noindex. These instructions to crawlers cannot keep a preview private. |
+| Offline use | In a temporary Chrome profile for each build, the test waited for service worker control, imported the synthetic Android transcript, disabled networking, reloaded the chat and found **നമസ്കാരം** through search. |
+
+### Where private staging stopped
+
+Wrangler reported no authenticated session and the dashboard displayed the Cloudflare sign-in page. We paused for the account owner to sign in. No project was provisioned, no Access policy was applied and no application files were uploaded. The emulator results do not establish that a live host denies anonymous requests.
+
+After sign-in, follow the [private staging procedure](docs/cloudflare-pages.md). Protect the preview before uploading PastChats. Verify that a fresh signed-out profile cannot fetch the application or its workers from either the branch alias or the unique deployment URL. Check that the production hostname exposes no app. Repeat routing, headers, offline reload and update checks in an authorized profile on the same staging origin. The [physical Android and iPhone checks](docs/physical-device-checklist.md) and manual Edge standalone launch remain pending.
+
+## v0.1.0-beta.1 · Unlisted public Cloudflare Pages beta
+
+### Change of hosting plan
+
+The signed-in account had no existing Pages projects. Cloudflare offered Zero Trust Free but the checkout did not offer the requested payment method. The project owner chose an unlisted public beta instead. We left checkout without activating Zero Trust or entering payment details. This supersedes the private staging steps above. No Access policy restricts the beta. Anyone with the address can open it. The address is deliberately omitted from repository documentation.
+
+### Making the public beta eligible for noindex
+
+The earlier staging package blocked every crawler in robots.txt. A crawler that respects the block may never see a page's noindex directive and can still list a URL discovered elsewhere. The new `npm run build:beta` command allows crawlers to read the instructions. The packaged site sends `X-Robots-Tag: noindex, nofollow, noarchive` globally, includes noindex metadata on every HTML document and omits the sitemap. The workspace already had a noindex tag, so its HTML and the corresponding offline cache version stayed consistent. The private staging and ordinary production build options remain separate.
+
+### Packaging and deployment
+
+We used Pages Direct Upload for a dedicated project with a randomized hostname. No repository integration, custom domain or automatic deployment was added. The build used the assigned HTTPS origin for canonical links. The local package check initially rejected Next.js nested route metadata and WOFF font files. We inspected those generated paths and included them in the static asset checks. The final ZIP contained 83 static files, including 12 HTML documents with noindex metadata. It contained no chat fixtures or source tree. The dashboard confirmed that all 83 files were uploaded and the deployment succeeded. The application code and original annotated tag stayed unchanged.
+
+### Live checks
+
+All 47 Node tests and the TypeScript check passed. A signed-out HTTPS check found all eight public routes and the workspace accessible. Both `/app` and `/app/index.html` redirected with HTTP 308 to `/app/`. The served workspace matched the packaged HTML byte for byte. We checked the generated CSP, worker connection rules, manifest type, cache control, denied framing, content sniffing protection and referrer policy. Requests for the sitemap, missing routes, a missing worker and the raw header configuration returned 404.
+
+The stable and deployment-specific hostnames both returned noindex headers on sampled pages, scripts and images. In a clean Chrome profile we imported the synthetic Android transcript, went offline, reloaded the workspace and found the Malayalam message with local search. Search engines must honor the directives for exclusion to work. This is a public beta without a login. Physical phone testing and a later live update on the same origin remain pending.
+
 ## Beta usability pass — reading, import and sharing
 
 ### Native share errors and privacy

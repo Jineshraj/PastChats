@@ -8,6 +8,7 @@
     "build": "npm run worker && next build && node scripts/offline.mjs",
     "build:pages": "node scripts/pages-check.mjs && npm run build",
     "build:staging": "npm run build:pages && node scripts/stage.mjs",
+    "build:beta": "npm run build:pages && node scripts/stage.mjs --unlisted",
     "preview:staging": "node scripts/preview.mjs --staging",
     "preview": "node scripts/preview.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
