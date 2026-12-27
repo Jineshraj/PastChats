@@ -1331,3 +1331,48 @@ These figures measure the message scroller in CSS pixels with both a search resu
 Search and readiness regressions also passed. The 105,000-message search run exercised recursive scopes, Unicode, long jumps, offscreen selection and text sharing. Four example queries took 163–407 ms on this machine. The sampled automated accessibility scan reported no violations. Offline reload with the preview server stopped, the installability check and the four platform import checks passed.
 
 These tests used desktop Chrome with mobile viewport and touch emulation. Physical Android Back gestures, iOS Safari, native share targets and real device storage behavior still require device testing. Expanded import notes have their own short scroll area. Rotating the device can move the highlighted message outside the visible area while its selection is retained. This local Phase 1 build has not been deployed.
+
+## Phase 2 library usability improvements
+
+### Identifying the right conversation
+
+Mobile library rows hid all secondary text. A folder looked the same whether it was empty or contained several conversations. In Recent and Favorites, a name alone could refer to chats from several services. A second import could even produce two entries with the same name, platform and path. This made choosing a backup or confirming a deletion unnecessarily risky.
+
+The library now shows direct child counts for folders and message counts for conversations, including empty ones. Recent and Favorites show the platform. The new [library metadata helper](src/core/libraryInfo.ts) indexes the existing library entries in memory. It counts children in one pass and groups conversations by platform and trimmed, case-normalized NFC name. It uses creation time and the entry ID as a tie-breaker to assign display numbers such as “1 of 2”. Opening or favoriting a conversation does not change its number.
+
+Rows with repeated names include the message date range when available. Instagram dates use the device time zone, consistent with the reader. The same numbering follows a chat into the sidebar, breadcrumbs, action labels, search results, search scopes, WhatsApp merge choices and backup targets. Rename, move and delete dialogs show the path and count. The delete dialog retains the irreversible deletion warning, nested entry count and existing snapshot check. No saved names, IDs, timestamps, messages or backup records were rewritten.
+
+### Imports and name conflicts
+
+The original repeat check compared the filename and byte count. A renamed export could avoid that warning, while selecting a different chat from the same ZIP could trigger it. The filename hint remains advisory. The preview separately checks names in the actual destination and among selected chats in the same batch. The worker includes the prepared names for batches so the check uses the names after any encoding repair. A single conflicting name offers **Keep both**. Changing the name or destination updates the warning. Creation, rename and move also warn about another conversation with the same name in the destination.
+
+Choosing **Keep both** creates an independent conversation. No content is skipped on the basis of a name, size or date. The existing WhatsApp merge preview still requires an explicit choice, with skipping and attachment recovery off by default. The initial typecheck caught that the WhatsApp choices were typed as general library entries. A conversation type guard now narrows the list before reading chat dates.
+
+On a small screen, the destination select could be below the visible part of the preview. The import footer now shows the destination beside the final action. Tapping the editable path focuses and scrolls to the corresponding select. For example, opening a Telegram export from **Import here** in a WhatsApp folder leaves confirmation disabled until a Telegram folder is chosen. A manually chosen folder that disappears is not silently replaced with the platform root. A pinned conversation retains its fixed destination. If the library reports that it has been moved, renamed, removed or filled during an empty-chat import, the dialog asks the user to reopen it.
+
+Multi-chat selection used to keep checked conversations outside the search results or current page without making that obvious. The picker now counts selections outside the visible page. **Review selected** shows only the chosen entries across pages and allows deselection in multi-select mode. Returning to the list retains the search text. Repeated source names have numbers based on export order so that filtering does not change which entry is which.
+
+### Backup and restore on small screens
+
+Starting a backup from a library row previously required opening the item or finding it again in a long list. The action menu now passes the selected ID directly to the backup dialog. The dialog shows the current scope and entry details and disables backup creation if that scope disappears. The full-library option remains available. **Create backup** and **Restore backup** appear together above the detailed limits and storage report. The unencrypted ZIP warning, file limits, storage caveats, verification step, trust warning and separate progress and error area remain in place.
+
+### What failed during mobile verification
+
+At 640 × 320, the import footer could shrink until only the destination remained visible when a duplicate warning was present. The footer now reserves its space and shares a row between the destination and actions in short, wide windows. The warning sits above that row. A screenshot then showed a second problem. The native dialog height limit still clipped the bottom edge even when the center of the button passed the initial hit test. The form now owns the height limit, and the browser check compares the controls with the dialog bounds as well as checking their hit targets.
+
+### Verification and limits
+
+The optimized static build, TypeScript check and all 69 automated tests passed with no skips. [Library metadata tests](tests/library-info.test.mjs) cover Unicode equivalents, repeated Malayalam names, emoji, folder boundaries, stable numbering, counts and excluding a chat from its own conflict check. The new [library browser test](tests/library-ux-browser.mjs) runs locally with synthetic ZIPs in a fresh Chrome profile. It waits for the service worker and goes offline before importing.
+
+| Platform | Touch viewport | Checks |
+| --- | --- | --- |
+| WhatsApp | 320 × 568 | Folder import, platform correction, repeated import, scoped ZIP download and verified one-chat summary |
+| Telegram | 375 × 568 | Folder import, repeated import, destination summary and backup scope |
+| Messenger | 360 × 568 | Folder import, repeated import, Unicode name and backup scope |
+| Instagram | 390 × 568 | Folder import, repeated import, local dates and backup scope |
+
+All four cases checked counts, Recent and Favorites, separate IDs after keeping both copies, the deletion preview, folder and chat backup targets, and the visibility of the destination and confirmation action at 640 × 320. A separate 55-chat Telegram fixture at 320 × 568 checked selection across pages, filtering, reviewing two identical names, the batch warning, deselection and clearing. The desktop check used dark mode at 1280 × 800.
+
+The Phase 1 checks, nested empty-conversation imports and offline reloads, backup and restore with media hashes and bookmarks, reading position, sharing fallback and large-library search passed. Four sample searches over 105,000 messages took 156–436 ms on this machine. Chrome reported no installability errors. The sampled axe checks reported no violations. The readiness run covered all four platforms and reloaded the workspace with the preview server stopped.
+
+These results use Chrome with emulated touch and viewport sizes. Physical Android and iPhone keyboards, native select menus, download handling and screen readers still need device checks. Name matches cannot prove that two exports contain the same messages. Display numbers can change if a matching chat is added, removed or renamed. Folder counts describe direct children. Deep paths may be shortened on screen. There was no database migration, new dependency or deployment in this phase.

@@ -53,7 +53,8 @@ async function choose(selection:number[],repair=true) {
   const info=report({assets:chats.flatMap(c=>c.inventory.assets),fileBytes,estimated:required,available,
     transcript:chats.length===1?first.inventory.transcript:chats.length+" conversations"});
   chosen=chats;
-  send({type:"preview",preview,report:info,batch:{platform:source.platform,count:chats.length,name:first.name,legacy:chats.some(c=>c.legacy)}});
+  send({type:"preview",preview,report:info,batch:{platform:source.platform,count:chats.length,name:first.name,
+    names:chats.length>1 ? chats.map(c=>c.name) : undefined,legacy:chats.some(c=>c.legacy)}});
 }
 let inventory: Inventory;
 let parseTime = 0;

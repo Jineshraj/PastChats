@@ -1,7 +1,8 @@
 import { localDate, localStamp, localZone } from "@/core/time";
 import { useEffect, useRef, useState } from "react";
-import { FileText, Import, LockKeyhole, TriangleAlert, X } from "lucide-react";
-import { pathTo, type Conversation, type Item } from "@/core/library";
+import { FileText, Import, LockKeyhole, Pencil, TriangleAlert, X } from "lucide-react";
+import type { Conversation, Item } from "@/core/library";
+import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
 import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
@@ -9,7 +10,7 @@ import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
 import type { MergePlan } from "@/core/merge";
 import { bytes, type Report } from "@/core/archive";
 
-type Props = { items: Item[]; destination: string; here: boolean; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string) => void };
+type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
 function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean }) {
@@ -41,7 +42,7 @@ function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean
   </div>;
 }
 
-export function ImportDialog({ items, destination, here, pinnedChat, newChat, close, done }: Props) {
+export function ImportDialog({ items, info, destination, here, pinnedChat, newChat, close, done }: Props) {
   const emptyChat=pinnedChat?.summary ? undefined : pinnedChat;
   const mergeId=pinnedChat?.summary ? pinnedChat.id : "";
   const dialog = useRef<HTMLDialogElement>(null);
@@ -53,6 +54,7 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
   const [catalog,setCatalog]=useState<ChatChoice[]>();
   const [selection,setSelection]=useState(new Set<number>());
   const [batchCount,setBatchCount]=useState(0);
+  const [batchNames,setBatchNames]=useState<string[]>([]);
   const [platform,setPlatform]=useState<Platform>("whatsapp");
   const [mixed,setMixed]=useState<Platform[]>([]);
   const [format,setFormat]=useState<Platform>();
@@ -61,16 +63,19 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
   const [repair,setRepair]=useState(true);
   const bytesChosen=(file?.size??0)+parts.reduce((n,f)=>n+f.size,0);
   const folders=items.filter(i=>i.kind!=="conversation" && i.platform===platform);
-  const [location,setFolder]=useState(destination);
-  const openedFolder=here ? items.find(i=>i.id===destination) : undefined;
+  const [location,setFolder]=useState<string>();
+  const folderSelect=useRef<HTMLSelectElement>(null);
+  const targetSelect=useRef<HTMLSelectElement>(null);
+  const openedFolder=here ? info.byId.get(destination) : undefined;
   // An explicit "Import here" must never silently fall back to another platform.
-  const folder=folders.some(f=>f.id===location)?location:here?"":platform;
+  const preferred=location ?? destination;
+  const folder=folders.some(f=>f.id===preferred) ? preferred : here || location ? "" : platform;
   const [preview, setPreview] = useState<Preview>();
   const [target,setTarget]=useState(mergeId);
   const [merge,setMerge]=useState<MergePlan>();
   const [skip,setSkip]=useState(false);
   const [recover,setRecover]=useState(false);
-  const chats=items.filter(i=>i.kind==="conversation" && i.platform==="whatsapp");
+  const chats=items.filter((i):i is Conversation=>i.kind==="conversation" && i.platform==="whatsapp");
   const [report, setReport] = useState<Report>();
   const [stage, setStage] = useState("");
   const [status, setStatus] = useState<"idle" | "reading" | "saving" | "cancelling">("idle");
@@ -104,6 +109,7 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
     setParts(extra);
     setFormat(selectedFormat);
     setBatchCount(0);
+    setBatchNames([]);
     setCatalog(undefined);
     setSelection(new Set());
     setMerge(undefined);
@@ -139,6 +145,7 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
             if (data.batch) {
               setPlatform(data.batch.platform);
               setBatchCount(data.batch.count);
+              setBatchNames(data.batch.names ?? []);
               setLegacy(data.batch.legacy);
               if (!customTitle.current) setTitle(data.batch.name);
               setTarget("");
@@ -175,9 +182,22 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
   const possibleRepeat=preview && !emptyChat && !target && file && items.some(item=>
     item.kind==="conversation" && item.platform===platform &&
     item.imports?.some(record=>record.file===file.name && record.bytes===bytesChosen));
-  const destinationReady=emptyChat ? platform===emptyChat.platform && batchCount<=1 :
-    target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder);
+  const existing=emptyChat?.id || target;
+  const selected=info.byId.get(existing || folder);
+  const destinationPath=selected ? info.path(selected) : "";
+  // Keep the leaf visible when a deep path needs to be truncated.
+  const destinationLabel=<>To <strong className="truncate font-normal" dir="rtl"><bdi>{destinationPath}</bdi></strong></>;
+  const changed=!!pinnedChat && (!selected || selected.name!==pinnedChat.name ||
+    selected.parentId!==pinnedChat.parentId || (emptyChat && selected.kind==="conversation" && !!selected.summary));
+  const conflicts=preview && !existing && folder ? info.conflicts(folder,batchCount>1 ? batchNames : [title]) : 0;
+  const destinationReady=!changed && selected && (emptyChat ? platform===emptyChat.platform && batchCount<=1 :
+    target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && selected.kind!=="conversation");
   const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && status==="idle";
+  function changeDestination() {
+    const select=target ? targetSelect.current : folderSelect.current;
+    select?.focus({preventScroll:true});
+    select?.scrollIntoView({block:"center"});
+  }
 
   return <dialog className="import-dialog" ref={dialog} aria-labelledby="import-title" onCancel={e => { e.preventDefault(); cancel(); }}>
     <form onSubmit={event => {
@@ -198,7 +218,7 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
         <button type="button" title="Close" onClick={cancel}><X/></button>
       </div>
       <div className="import-body grid gap-3">
-        {pinned && <p>Import into <strong><bdi>{pathTo(items,pinned).map(i=>i.name).join(" / ")}</bdi></strong></p>}
+        {pinned && <p>Import into <strong><bdi>{info.path(pinned)}</bdi></strong></p>}
         {pinnedChat && (!file || error) &&
           <button type="button" className="accent justify-self-start" onClick={newChat}>Import as a new conversation</button>}
         <label className={"file-picker"+(file?" picked":"")}>
@@ -212,7 +232,7 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
               e.target.value = "";
               setTitle(selected.name.replace(/\.(txt|zip)$/i, "").replace(/^WhatsApp Chat with /i, "").slice(0,200));
               setTarget(mergeId);
-              setFolder(destination);
+              setFolder(undefined);
               read(selected, "auto", mergeId,undefined,extra);
             }}/>
         </label>
@@ -242,17 +262,17 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
           <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>
         </div>}
         {file && preview && <>
-          {!pinnedChat && platform==="whatsapp" && chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
+          {!pinnedChat && platform==="whatsapp" && chats.length>0 && <label>Import into<select ref={targetSelect} value={target} disabled={saving} onChange={e=>{
             setTarget(e.target.value); read(file,order,e.target.value,format);
           }}>
             <option value="">New conversation</option>
-            {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
+            {chats.map(c=><option value={c.id} key={c.id}>{[info.path(c),info.count(c),info.numbers.has(c.id) && chatDates(c)].filter(Boolean).join(" · ")}</option>)}
           </select></label>}
           {!emptyChat && !target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
           {!emptyChat && !target && !folder && <p role="status">Choose a destination in {platforms[platform]} for this export.</p>}
-          {!emptyChat && !target && <label>Destination folder<select required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
+          {!emptyChat && !target && <label>Destination folder<select ref={folderSelect} required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {!folder && <option value="" disabled>Choose a folder</option>}
-              {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}
+              {folders.map(f => <option key={f.id} value={f.id}>{info.path(f)}</option>)}
             </select></label>}
           {platform==="whatsapp" && <details className="date-options" key={preview?.needsChoice?"required":"optional"}
             open={!!preview?.needsChoice || preview?.start===null}>
@@ -284,11 +304,25 @@ export function ImportDialog({ items, destination, here, pinnedChat, newChat, cl
         <p className="flex gap-2"><LockKeyhole/>Keep the original file. Browser storage can be erased.</p>
       </div>
       {file && <div className="import-footer flex items-center gap-2">
-        {possibleRepeat && status==="idle" && <p className="basis-full" role="status">An export with this name and size was imported before. Continuing may create duplicate chats.</p>}
+        {preview && status==="idle" && <>
+          {changed ? <p role="alert" className="basis-full">This conversation changed. Close and reopen the import.</p>
+            : pinnedChat ? <p className="destination">{destinationLabel}</p>
+            : <button type="button" className="destination accent" onClick={changeDestination}
+                aria-label={selected ? "To "+destinationPath+" · Change destination" : undefined}>
+              {selected ? destinationLabel :
+                target ? "Choose another conversation" : "Choose a "+platforms[platform]+" folder"}
+              <Pencil/>
+            </button>}
+          {(possibleRepeat || conflicts>0) && <p className="basis-full" role="status">
+            {possibleRepeat && "Same file name and size as a previous import. "}
+            {conflicts>0 ? batchCount>1 ? "Some names repeat. All chats will be kept separately." :
+              "A chat here has the same name. Both will be kept." : "This may create duplicate chats."}
+          </p>}
+        </>}
         {merge && status==="idle" && <p className="basis-full" role="status">{merge.overlap && !skip ? merge.overlap+" possible duplicates will be kept. " : ""}Merging cannot be undone.</p>}
         {status !== "idle" && <span role="status">{status === "cancelling" ? "Cancelling…" : stage + " " + percent + "%"}<progress max={100} value={percent}/></span>}
         <button className="btn ml-auto" type="button" onClick={cancel} disabled={status === "cancelling"}>Cancel</button>
-        <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":batchCount>1?"Import "+batchCount+" chats":"Import chat"}</button>
+        <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":batchCount>1?"Import "+batchCount+" chats":conflicts?"Keep both":"Import chat"}</button>
       </div>}
     </form>
   </dialog>;

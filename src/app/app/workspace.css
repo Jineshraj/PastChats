@@ -27,7 +27,12 @@
   & .resizer:hover { background:var(--active) }
   & .label { display:flex; align-items:center; gap:6px; padding:5px 6px; font-weight:600; font-size:11px; color:var(--muted); letter-spacing:.08em; text-transform:uppercase }
   & .label svg { width:13px }
-  & .label span, & .file-row span { font:11px var(--mono); color:var(--muted) }
+  & .label span { font:11px var(--mono); color:var(--muted) }
+  & .file-label, & .file-name { display:flex; align-items:center; gap:8px; min-width:0 }
+  & .file-label { flex:1; justify-content:space-between }
+  & .file-label small, & .tree-row small { font-size:11px; color:var(--muted); font-weight:400; flex:none }
+  & .file-name { max-width:100% }
+  & .chat-label:has(.file-name small) { flex-direction:column; align-items:start; gap:2px }
   & details { margin-bottom:12px }
   & .tree-row { display:flex; align-items:center; padding:0 5px; height:30px; font-size:12px; border-radius:5px }
   & .tree-row > button { height:100% }
@@ -73,7 +78,8 @@
   .workspace .rail, .workspace .resizer { display:none }
   .workspace.mobile-open .rail { display:flex; position:fixed; inset:0 auto 0 0; width:min(310px,88vw); z-index:4 }
   .workspace .shade { position:fixed; inset:0; background:#0006; z-index:3; border-radius:0 }
-  .workspace .file-row span { display:none }
+  .workspace .chat-label { flex-direction:column; align-items:start; gap:2px }
+  .workspace .file-row > button:has(.chat-label) { padding-block:10px }
   .workspace .row-actions button[title], .workspace .bar button[title] { padding:8px }
   .workspace .tree-row, .workspace .btn { min-height:38px }
   .workspace dialog input, .workspace dialog select { font-size:16px }

@@ -16,7 +16,7 @@ export type ImportRequest =
 export type ImportResponse =
   | { type:"mixed"; formats:Platform[] }
   | { type:"catalog"; platform:StructuredPlatform; chats:ChatChoice[] }
-  | { type: "preview"; preview: Preview; report: Report; merge?:MergePlan; batch?:{platform:StructuredPlatform; count:number; name:string; legacy:boolean} }
+  | { type: "preview"; preview: Preview; report: Report; merge?:MergePlan; batch?:{platform:StructuredPlatform; count:number; name:string; names?:string[]; legacy:boolean} }
   | { type: "progress"; percent: number; stage: string }
   | { type: "failed"; reason: string; retrySelection?:boolean }
   | { type: "cancelled" }

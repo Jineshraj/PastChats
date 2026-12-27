@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Download, HardDrive, LockKeyhole, Upload, X } from "lucide-react";
 import { bytes } from "@/core/archive";
 import type { BackupRequest, BackupResponse, Summary } from "@/core/backup";
-import { pathTo, type Item } from "@/core/library";
+import type { Item } from "@/core/library";
+import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
 
-type Props={items:Item[]; initial:string; bookmarks:number; close:()=>void};
+type Props={items:Item[]; info:LibraryInfo; initial:string; bookmarks:number; close:()=>void};
 type Picker={showSaveFilePicker?:(options:{suggestedName:string})=>Promise<FileSystemFileHandle>};
 const filename=()=>"PastChats-"+new Date().toISOString().slice(0,10)+".pastchats.zip";
 const count=(n:number,label:string)=>n.toLocaleString()+" "+label+(n===1?"":"s");
@@ -30,10 +31,12 @@ function Storage({items,bookmarks}:{items:Item[]; bookmarks:number}) {
   </section>;
 }
 
-export function BackupDialog({items,initial,bookmarks,close}:Props) {
+export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   const ref=useRef<HTMLDialogElement>(null);
   const worker=useRef<Worker|null>(null);
   const [scope,setScope]=useState(initial);
+  const selected=info.byId.get(scope);
+  const missing=scope!=="root" && !selected;
   const [direct,setDirect]=useState(false);
   const [summary,setSummary]=useState<Summary>();
   const [stage,setStage]=useState("");
@@ -104,26 +107,27 @@ export function BackupDialog({items,initial,bookmarks,close}:Props) {
       <button title="Close" onClick={cancel}><X/></button>
     </header>
     <div className="backup-body">
-      <Storage items={items} bookmarks={bookmarks}/>
       {!busy && !summary && <>
         <section>
           <label>Back up<select value={scope} onChange={e=>setScope(e.target.value)}>
+            {missing && <option value={scope} disabled>Unavailable · choose another entry</option>}
             <option value="root">Full library</option>
-            {items.map(item=><option key={item.id} value={item.id}>{pathTo(items,item).map(i=>i.name).join(" / ")} · {item.kind==="conversation"?"Chat":"Folder"}</option>)}
+            {items.map(item=><option key={item.id} value={item.id}>{info.path(item)} · {item.kind==="conversation"?"Chat":"Folder"}</option>)}
           </select></label>
-          <p>Includes parent folders, original messages, saved files, bookmarks and import history. This ZIP is unencrypted. Keep it private.</p>
-          <p>Up to 2 GiB and 32,768 entries per backup, including metadata. For larger libraries, save individual chats. Large downloads may need extra memory and disk space.</p>
+          {selected && <p><strong><bdi>{selected.name}</bdi></strong> · {[info.numbers.get(scope),info.count(selected),selected.kind==="conversation" && chatDates(selected)].filter(Boolean).join(" · ")}</p>}
+          <p>This ZIP is unencrypted. Keep it private.</p>
           {"showSaveFilePicker" in window && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
-          <button className="btn primary" onClick={create}><Download/>Create backup</button>
-        </section>
-        <section>
-          <label className="btn restore-pick"><Upload/>Choose backup to restore
-            <input type="file" accept=".zip,application/zip" aria-label="Choose backup to restore" onChange={e=>{
-              const file=e.target.files?.[0]; e.target.value="";
-              if (file) run({type:"verify",file});
-            }}/>
-          </label>
-          <p>Choose a .pastchats.zip file. You can review its contents before restoring.</p>
+          <div className="backup-actions flex flex-wrap gap-2">
+            <button className="btn primary" disabled={missing} onClick={create}><Download/>Create backup</button>
+            <label className="btn restore-pick"><Upload/>Restore backup
+              <input type="file" accept=".zip,application/zip" aria-label="Choose backup to restore" onChange={e=>{
+                const file=e.target.files?.[0]; e.target.value="";
+                if (file) run({type:"verify",file});
+              }}/>
+            </label>
+          </div>
+          <p>Backups include parent folders, original messages, saved files, bookmarks and import history. Choose a .pastchats.zip file to review before restoring.</p>
+          <p>Up to 2 GiB and 32,768 entries per backup, including metadata. For larger libraries, save individual chats. Large downloads may need extra memory and disk space.</p>
         </section>
       </>}
       {summary && !busy && <section className="restore-summary">
@@ -137,6 +141,7 @@ export function BackupDialog({items,initial,bookmarks,close}:Props) {
         </div>
       </section>}
       <p className="flex gap-2"><LockKeyhole/>SHA-256 checksums verify integrity, not authenticity. Only restore backups you trust.</p>
+      <Storage items={items} bookmarks={bookmarks}/>
     </div>
     {(error || note || busy) && <div className="backup-feedback">
       {error && <p role="alert">{error}</p>}

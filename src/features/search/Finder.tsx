@@ -1,7 +1,8 @@
 import { localDay, localStamp } from "@/core/time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronLeft, ChevronRight, ListFilter, Search, X } from "lucide-react";
-import { pathTo, subtree, type Conversation, type Item } from "@/core/library";
+import { subtree, type Conversation, type Item } from "@/core/library";
+import type { LibraryInfo } from "@/core/libraryInfo";
 import type { SavedMessage } from "@/core/import";
 import { day, emptyFilters, kinds, type Filters, type Hits, type SearchRequest } from "@/core/search";
 import { resultMessages, setBookmark } from "@/db/library";
@@ -12,6 +13,7 @@ export type FinderMode = "search" | "bookmarks" | "jump";
 export type Target = { id:string; sequence:number; query:string; matches:Uint32Array };
 export type Marks = Map<string,Set<number>>;
 type Props = {
+  info:LibraryInfo;
   items:Item[]; initialScope:string; mode:FinderMode; marks:Marks;
   worker:SearchWorker; close:()=>void; visit:(target:Target)=>void;
 };
@@ -60,7 +62,7 @@ function Results({ hits, offset, total, query, choose, marks, names, localIds }:
   </div>;
 }
 
-export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props) {
+export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:Props) {
   const [scope,setScope] = useState(initialScope);
   const [saved,setSaved] = useState(mode==="bookmarks");
   const [expanded,setExpanded] = useState(false);
@@ -77,11 +79,11 @@ export function Finder({items,initialScope,mode,marks,worker,close,visit}:Props)
   const { query, kind, sender, from, to } = filters;
   const { conversations, participants, names } = useMemo(()=>{
     const ids = subtree(items,scope);
-    const names = new Map(items.map(item=>[item.id,pathTo(items,item).map(p=>p.name).join(" / ")]));
+    const names = new Map(items.map(item=>[item.id,info.path(item)]));
     const conversations = items.filter((i):i is Conversation => i.kind==="conversation" && !!i.summary && ids.has(i.id));
     const participants = [...new Set(conversations.flatMap(c=>c.summary!.participants))].sort((a,b)=>a.localeCompare(b));
     return { conversations,participants,names };
-  },[scope,items]);
+  },[scope,items,info]);
   const summary = conversations[0]?.summary;
   const calendarDay=conversations[0]?.platform==="instagram"?localDay:day;
   const localIds=useMemo(()=>new Set(conversations.filter(c=>c.platform==="instagram").map(c=>c.id)),[conversations]);

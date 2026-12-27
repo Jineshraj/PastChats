@@ -6,6 +6,7 @@ import { removeOldPositions } from "../viewer/useReadingPosition";
 import { Plus, ChevronLeft, ChevronRight, Folder, FolderInput, FolderPlus, LockKeyhole, MessageSquare, MessageSquarePlus, PanelLeftOpen, Pencil, Star, Trash2 } from "lucide-react";
 import { platforms, platformIds } from "@/core/platforms";
 import { pathTo, type Item, type Conversation } from "@/core/library";
+import { chatDates, libraryInfo } from "@/core/libraryInfo";
 import { applyAction, bookmarks, library } from "@/db/library";
 import { Bookmark, Search } from "lucide-react";
 import { Finder, type FinderMode, type Marks, type Target } from "../search/Finder";
@@ -24,11 +25,12 @@ const clamp = (width: number) => Math.min(420, Math.max(224, width));
 
 export default function Workspace() {
   const [items, setItems] = useState<Item[]>();
+  const info=useMemo(()=>libraryInfo(items ?? []),[items]);
   const [active, setActive] = useState("root");
   const [dialog, setDialog] = useState<Dialog>();
   const [importing, setImporting] = useState<{destination:string; here:boolean; pinnedChat?:Conversation}>();
-  const [backup,setBackup]=useState(false);
-  const openBackup=()=>{setMobile(false); closeFinder(); setBackup(true);};
+  const [backup,setBackup]=useState<string>();
+  const openBackup=(id= current?.id ?? "root")=>{setMobile(false); closeFinder(); setBackup(id);};
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -170,16 +172,18 @@ export default function Workspace() {
   }
 
   function actions(item: Item) {
-    if (item.kind === "platform") return null;
     return <div className="row-actions flex shrink-0">
-      <Actions label={"Actions for "+item.name}>
+      <Actions label={"Actions for "+item.name+(info.numbers.has(item.id)?" · "+info.numbers.get(item.id):"")}>
         {item.kind==="conversation" && item.platform==="whatsapp" && item.summary &&
           <button onClick={()=>openImport(false,item)}><Import/>Import more messages</button>}
         {item.kind==="conversation" && <button onClick={()=>applyAction({type:"favorite",id:item.id})
           .catch(()=>setError("Could not update favorites."))}><Star/>{item.favorite?"Remove from favorites":"Add to favorites"}</button>}
+        <button onClick={()=>openBackup(item.id)}><HardDrive/>{item.kind==="conversation"?"Back up conversation":"Back up folder"}</button>
+        {item.kind!=="platform" && <>
         <button onClick={()=>setDialog({type:"rename",item})}><Pencil/>Rename</button>
         <button onClick={()=>setDialog({type:"move",item})}><FolderInput/>Move</button>
         <button className="delete-action" onClick={()=>setDialog({type:"delete",item})}><Trash2/>Delete</button>
+        </>}
       </Actions>
     </div>;
   }
@@ -196,15 +200,21 @@ export default function Workspace() {
         {rows.map(item => {
           const isChat = item.kind === "conversation";
           const Icon = isChat ? MessageSquare : Folder;
-          const count = isChat ? 0 : items!.filter(i => i.parentId === item.id).length;
+          const number=info.numbers.get(item.id);
+          const details=[isChat && !current && platforms[item.platform],info.count(item),isChat && number && chatDates(item)].filter(Boolean).join(" · ");
           return <div className="file-row flex items-center" key={item.id}>
             <button className="grow min-w-0" onClick={() => navigate(item.id)} title={item.name}>
-              <Icon className="accent"/><bdi className="truncate">{item.name}</bdi>
-              {isChat && item.favorite && <Star className="accent" fill="currentColor" aria-label="Favorite"/>}
-              {<span className="ml-auto shrink-0">{isChat ? (item.summary ? item.summary.count.toLocaleString() + " messages" : platforms[item.platform]) : count + (count === 1 ? " item" : " items")}</span>}
+              <Icon className="accent"/>
+              <span className={"file-label"+(isChat?" chat-label":"")}>
+                <span className="file-name"><bdi className="truncate">{item.name}</bdi>
+                  {number && <small>{number}</small>}
+                  {isChat && item.favorite && <Star className="accent" fill="currentColor" aria-label="Favorite"/>}
+                </span>
+                <small>{details}</small>
+              </span>
               {item.kind === "platform" && <ChevronRight/>}
             </button>
-            {actions(item)}
+            {item.kind!=="platform" && actions(item)}
           </div>;
         })}
         {!rows.length && <p>{current ? "This folder is empty." : "Conversations you open will appear here."}</p>}
@@ -216,9 +226,9 @@ export default function Workspace() {
   return <div className={`workspace ${theme} ${mobile ? "mobile-open" : ""} ${prefs.collapsed ? "collapsed" : ""}`}
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
-    <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
+    <Sidebar items={items} info={info} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
       theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })}
-      importChat={()=>openImport(false,conversation?.summary ? undefined : conversation)} backup={openBackup}
+      importChat={()=>openImport(false,conversation?.summary ? undefined : conversation)} backup={()=>openBackup()}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
       />
@@ -238,7 +248,9 @@ export default function Workspace() {
             onClick={()=>navigate(path.at(-2)?.id ?? "root")}><ChevronLeft/></button>}
           <button onClick={() => navigate("root")}>My Archives</button>
           {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
-            <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi></button>
+            <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi>
+              {info.numbers.has(i.id) && <small>{info.numbers.get(i.id)}</small>}
+            </button>
           </span>)}
         </nav>
         <button title="Search messages" className="find-open" onClick={()=>find("search",conversation && !conversation.summary ? "root" : current?.id)}>
@@ -248,7 +260,7 @@ export default function Workspace() {
         {current && actions(current)}
       </header>
       {error && <p role="alert" className="px-4 py-2">{error}</p>}
-      {finder && <Finder key={finder.session+libraryKey} items={items} marks={marks} mode={finder.mode}
+      {finder && <Finder key={finder.session+libraryKey} items={items} info={info} marks={marks} mode={finder.mode}
         initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
           visitEntry(hit.id);
           setTarget(hit);
@@ -281,19 +293,19 @@ export default function Workspace() {
           <div className="notice flex items-start gap-2">
             <LockKeyhole/><p>Anyone using this profile can read your chats. Browser storage can be erased. Keep a separate copy. Backups are unencrypted.</p>
           </div>
-          <button className="btn mt-3 compact-action" onClick={openBackup}><HardDrive/>Backup &amp; storage</button>
+          <button className="btn mt-3 compact-action" onClick={()=>openBackup()}><HardDrive/>Backup &amp; storage</button>
           <p className="preview flex items-center gap-2">
             <a href={current?"/guides/"+current.platform+"/":"/guides/"}>{current?platforms[current.platform]+" export guide":"How to export your chats"}</a>
           </p>
         </div>
       </div>}
     </main>
-    {backup && <BackupDialog items={items} initial={current?.id ?? "root"} close={()=>setBackup(false)}
+    {backup && <BackupDialog items={items} info={info} initial={backup} close={()=>setBackup(undefined)}
       bookmarks={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}/>}
-    {importing && <ImportDialog key={importing.pinnedChat?.id ?? "new"} items={items} {...importing}
+    {importing && <ImportDialog key={importing.pinnedChat?.id ?? "new"} items={items} info={info} {...importing}
       newChat={()=>setImporting({destination:importing.destination,here:false})} close={() => setImporting(undefined)}
       done={id => { setImporting(undefined); navigate(id); }}/>}
-    {dialog && <EntryDialog dialog={dialog} items={items} close={() => setDialog(undefined)}
+    {dialog && <EntryDialog dialog={dialog} items={items} info={info} close={() => setDialog(undefined)}
       done={id => { setDialog(undefined); if (id) navigate(id); }}/>}
   </div>;
 }

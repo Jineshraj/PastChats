@@ -2,6 +2,8 @@ import { useEffect, useState, type CSSProperties } from "react";
 import { Bookmark, Search, HardDrive } from "lucide-react";
 import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Import, Lock, MessageSquare, Monitor, Moon, PanelLeftClose, Star, Sun } from "lucide-react";
 import { type Conversation, type Item } from "@/core/library";
+import type { LibraryInfo } from "@/core/libraryInfo";
+import { platforms } from "@/core/platforms";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
@@ -9,6 +11,7 @@ type Props = {
   find: (mode:"bookmarks"|"search")=>void;
   bookmarkCount: number;
   items: Item[];
+  info: LibraryInfo;
   active: string;
   ancestors: string[];
   recent: Conversation[];
@@ -20,7 +23,7 @@ type Props = {
   changeTheme: (theme: Theme) => void;
 };
 
-export function Sidebar({ items, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
+export function Sidebar({ items, info, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
   useEffect(() => {
     setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
@@ -44,6 +47,8 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, close,
         </button> : <span className="w-5 shrink-0"/>)}
         <button className="grow min-w-0" onClick={() => navigate(id)} title={name}>
           <Icon className={kind === "platform" ? "accent" : ""}/><bdi className="truncate">{name}</bdi>
+          {info.numbers.has(id) && <small>{info.numbers.get(id)}</small>}
+          {flat && <small className="ml-auto">{platforms[entry.platform]}</small>}
         </button>
       </div>
       {!flat && open && children.map(i => row(i, level + 1))}

@@ -25,6 +25,9 @@
   & .sheet-items .delete-action { color:#ae2536; border-top:1px solid var(--line) }
   &.dark .sheet-items .delete-action { color:#ff9ea8 }
   & .import-dialog details { margin:0; font-size:12px }
+  /* The form limits its own height. A second native dialog limit can clip the footer. */
+  & dialog.import-dialog { max-height:none }
+  & .import-body :is(input,select) { scroll-margin-block:12px }
   & .import-dialog summary { color:var(--blue); padding:4px 0; width:fit-content }
   & .import-dialog details[open] > summary { margin-bottom:4px }
   & .import-dialog .file-picker { padding-block:28px; font-size:15px }
@@ -37,7 +40,10 @@
   & .import-dialog p svg { margin-top:3px }
   & .import-dialog .memory-warning { border-left:2px solid #be862d; padding-left:10px }
   & .import-dialog .import-warnings { max-height:18dvh; overflow:auto }
-  & .import-dialog .import-footer { flex-wrap:wrap }
+  & .import-dialog .import-footer { flex:none; flex-wrap:wrap }
+  & .import-footer .destination { display:flex; align-items:center; gap:6px; flex:1 0 100%; min-width:0; font-size:13px }
+  & .import-footer button.destination { min-height:34px }
+  & .import-footer .destination strong { min-width:0 }
   & .import-dialog .import-footer span { flex:1; min-width:85px }
   & .import-dialog progress { width:100%; display:block }
   & .chat-tools { flex-shrink:0; min-height:44px; padding-block:4px }
@@ -104,7 +110,18 @@
     & .sheet-items button svg { width:18px; height:18px }
     & .import-dialog summary { padding-block:8px; font-size:13px }
     & .import-dialog form { max-height:92dvh }
+    & .import-dialog form > div { padding:10px 14px }
+    & .import-footer button.destination { min-height:40px }
   }
+}
+@media(max-height:480px) {
+  .workspace .import-dialog form > div { padding-block:5px }
+  .workspace .import-dialog .import-footer { max-height:48dvh; overflow:auto; gap:4px }
+  .workspace .import-footer button.destination { min-height:32px }
+}
+@media(min-width:540px) and (max-height:480px) {
+  .workspace .import-footer .destination { flex:1 1 0 }
+  .workspace .import-footer p[role=status] { order:-1 }
 }
 @media(max-width:480px) {
   .workspace .viewer-nav nav button { font-size:11px; padding-inline:5px }

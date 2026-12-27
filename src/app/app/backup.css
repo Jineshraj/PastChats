@@ -9,6 +9,7 @@
   & .backup-feedback progress { width:100%; height:6px; accent-color:var(--blue) }
   & .backup-feedback button { grid-column:2; grid-row:1 / 3 }
   & .backup-body .btn { justify-self:start }
+  & .backup-actions .btn { display:inline-flex; align-items:center; gap:6px; justify-content:center; flex:1 1 auto; padding-inline:7px }
   & .backup-feedback [role=status] { color:var(--blue) }
   & .storage-panel { background:var(--canvas); padding:12px; border-radius:6px; border:1px solid var(--line) }
   & .storage-numbers { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:space-between }
