@@ -11,6 +11,7 @@ import { Bookmark, Search } from "lucide-react";
 import { Finder, type FinderMode, type Marks, type Target } from "../search/Finder";
 import { useSearchWorker } from "../search/useSearch";
 import { Sidebar, type Theme } from "./Sidebar";
+import { useOverlayBack } from "./useOverlayBack";
 import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Import } from "lucide-react";
 import { ImportDialog } from "../import/ImportDialog";
@@ -25,12 +26,13 @@ export default function Workspace() {
   const [items, setItems] = useState<Item[]>();
   const [active, setActive] = useState("root");
   const [dialog, setDialog] = useState<Dialog>();
-  const [importing, setImporting] = useState<{destination:string; here:boolean; emptyChat?:Conversation}>();
+  const [importing, setImporting] = useState<{destination:string; here:boolean; pinnedChat?:Conversation}>();
   const [backup,setBackup]=useState(false);
   const openBackup=()=>{setMobile(false); closeFinder(); setBackup(true);};
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
+  const visitEntry=useOverlayBack(!!items,setMobile,setActive);
   const expandButton=useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const crumbs = useRef<HTMLElement>(null);
@@ -149,9 +151,9 @@ export default function Workspace() {
   }, [active, current?.name, !!items]);
   const conversation = current?.kind === "conversation" ? current : undefined;
   const parentId = conversation?.parentId || current?.id || "";
-  function openImport(here=false, emptyChat?:Conversation) {
+  function openImport(here=false, pinnedChat?:Conversation) {
     setMobile(false);
-    setImporting({destination:parentId,here,emptyChat});
+    setImporting({destination:pinnedChat?.parentId ?? parentId,here,pinnedChat});
   }
   const conversationId = conversation?.id;
   useEffect(()=>{
@@ -163,7 +165,7 @@ export default function Workspace() {
 
   function navigate(id: string) {
     closeFinder();
-    location.hash = id;
+    visitEntry(id);
     setMobile(false);
   }
 
@@ -171,6 +173,8 @@ export default function Workspace() {
     if (item.kind === "platform") return null;
     return <div className="row-actions flex shrink-0">
       <Actions label={"Actions for "+item.name}>
+        {item.kind==="conversation" && item.platform==="whatsapp" && item.summary &&
+          <button onClick={()=>openImport(false,item)}><Import/>Import more messages</button>}
         {item.kind==="conversation" && <button onClick={()=>applyAction({type:"favorite",id:item.id})
           .catch(()=>setError("Could not update favorites."))}><Star/>{item.favorite?"Remove from favorites":"Add to favorites"}</button>}
         <button onClick={()=>setDialog({type:"rename",item})}><Pencil/>Rename</button>
@@ -213,7 +217,8 @@ export default function Workspace() {
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
     <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
-      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={()=>openImport()} backup={openBackup}
+      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })}
+      importChat={()=>openImport(false,conversation?.summary ? undefined : conversation)} backup={openBackup}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
       />
@@ -245,8 +250,7 @@ export default function Workspace() {
       {error && <p role="alert" className="px-4 py-2">{error}</p>}
       {finder && <Finder key={finder.session+libraryKey} items={items} marks={marks} mode={finder.mode}
         initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
-          location.hash = hit.id;
-          setActive(hit.id);
+          visitEntry(hit.id);
           setTarget(hit);
         }}/>}
       {conversation?.summary ? <Timeline key={conversation.id+":"+conversation.imports?.length} conversation={conversation} summary={conversation.summary}
@@ -286,7 +290,8 @@ export default function Workspace() {
     </main>
     {backup && <BackupDialog items={items} initial={current?.id ?? "root"} close={()=>setBackup(false)}
       bookmarks={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}/>}
-    {importing && <ImportDialog items={items} {...importing} close={() => setImporting(undefined)}
+    {importing && <ImportDialog key={importing.pinnedChat?.id ?? "new"} items={items} {...importing}
+      newChat={()=>setImporting({destination:importing.destination,here:false})} close={() => setImporting(undefined)}
       done={id => { setImporting(undefined); navigate(id); }}/>}
     {dialog && <EntryDialog dialog={dialog} items={items} close={() => setDialog(undefined)}
       done={id => { setDialog(undefined); if (id) navigate(id); }}/>}

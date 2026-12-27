@@ -119,14 +119,26 @@ export function checkHeader(asset: Asset, data: Uint8Array) {
 export const cleanPath = (s: string) => s.replace(/\\/g, "/").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"").trim().normalize("NFC");
 export const basename = (s: string) => s.split("/").at(-1)!;
 
+const bareMediaName=/^(?:IMG|VID|PTT|AUD|STK|DOC)-\d+-WA\d+\.\w+$/i;
+const attachedLine=/^(.{1,1024}?)\s*\(file attached\)$/i;
+
+// Copy and share only the caption, never an export marker or filename.
+export function whatsappCaption(text:string) {
+  return text.replace(/[\u200e\u200f]?<attached:[^<>]{1,1024}>/gi,"")
+    .replace(/[^\r\n]+/g,line=>{
+      const value=cleanPath(line);
+      return attachedLine.test(value) || omission.test(value) || bareMediaName.test(value) ? "" : line;
+    }).trim();
+}
+
 function* markers(text: string) {
   for (const [line] of text.matchAll(/[^\r\n]+/g)) {
     const value = cleanPath(line);
     for (const m of value.matchAll(/<attached:([^<>]{1,1024})>/gi)) yield m[1].trim();
-    const android = /^(.{1,1024}?)\s*\(file attached\)$/i.exec(value);
+    const android = attachedLine.exec(value);
     if (android) yield android[1].trim();
     else if (omission.test(value)) yield value;
-    else if (/^(?:IMG|VID|PTT|AUD|STK|DOC)-\d+-WA\d+\.\w+$/i.test(value)) yield value;
+    else if (bareMediaName.test(value)) yield value;
   }
 }
 

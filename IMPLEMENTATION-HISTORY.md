@@ -1286,3 +1286,48 @@ The optimized beta build, TypeScript and 66 automated tests passed. The Chrome r
 The first two deployment attempts timed out at file selection. Cloudflare showed an empty upload form and a disabled deploy button after both attempts.
 
 After reopening the upload form, Cloudflare accepted all 91 static files including the headers configuration and confirmed deployment to the existing unlisted beta. A fresh Chrome profile loaded the live build and repeated all four offline imports with the same identity and folder checks. All four passed. Route, security header and indexing checks passed, including the workspace redirects and the expected missing sitemap. Existing installations may need all PastChats tabs and app windows closed before the updated service worker takes over. Clearing site data would risk deleting the local archive.
+
+## Phase 1 critical UX fixes
+
+### Import actions and repeated exports
+
+Opening **Import chat** from an empty conversation had started a different workflow from the equally named sidebar action. The sidebar supplied only a folder ID. That left an empty entry behind when the user expected to fill it. Both buttons now pass the same conversation into the importer. The existing transaction still validates the empty entry before saving. **Import as a new conversation** lets the user explicitly switch to the general importer before picking a file. That switch resets the dialog state so a previous selection cannot carry over to a new destination.
+
+A populated WhatsApp conversation now offers **Import more messages** from its actions menu in the list and the reader. This opens the existing merge workflow with the conversation ID fixed. The worker receives that ID for the initial read, date changes and mixed-archive format selection. The preview still shows overlap and recovery choices. The footer shows how many possible duplicates will be retained and warns that merging cannot be undone. The skip option stays unchecked. The other three platforms retain their existing separate-copy behavior for populated chats.
+
+When creating new conversations, the importer checks the selected platform, input filename and total input bytes against stored import history. A possible repeat gets a warning next to the action buttons. This is a hint. Different exports can share a name and size, and an archive can contain other chats intended for a later import. Renaming a file, modifying it or picking a different first part of a multipart export can prevent a match. This check never deletes, combines or drops any messages. Broader duplicate management remains outside Phase 1.
+
+### Back navigation
+
+Browser Back could move to another folder with a dialog still displaying the old destination. The drawer and native dialogs now share a temporary history entry at the current URL. Choosing a different library entry replaces that temporary entry. Back dismisses the open surface through its cancellation handler, so active import and backup workers can finish cancellation safely. Only a boolean marker is added to browser history state. No message text, filenames or search terms are included in it.
+
+The first implementation treated the brief gap between an action sheet closing and the following dialog opening as a completed dismissal. Chrome then delivered a delayed navigation event that closed the new dialog. This broke New folder, New conversation and Share text in the browser tests. Deferring the removal check until the next frame lets the new dialog take over the entry. Separately tracking a traversal initiated by the close button keeps its completion from cancelling a different dialog.
+
+### Reading, selection and text sharing
+
+The gallery tabs unmount the message list. Its selection map used to disappear with it. The conversation viewer now owns the map, so switching through Media, Audio, Documents and Links preserves the chosen messages. The list can still unmount and release media resources. Selection is temporary and belongs to the current conversation. It clears when the user clears it, leaves the conversation or reloads.
+
+Captionless attachments previously offered an empty share preview or copied a WhatsApp attachment marker. The text actions now use the message body or caption. WhatsApp export markers, omitted-media labels and standard bare media filenames are excluded using the same patterns as attachment matching. Source messages and files remain intact. Rows without meaningful text explain the limitation in the action menu and still support bookmarks and existing media controls. A final guard prevents blank text from reaching native sharing or the clipboard.
+
+### Mobile layout and backup feedback
+
+The fixed-height controls could leave no reading area at 640 × 320 when the search strip, selection tools and expanded Telegram import notes were all present. The first compact layout recovered space for messages but screenshots showed that scrolling the outer viewer could clip the Focus or First and Last controls. The revised short-window layout shares rows for navigation and results, section tabs and reading tools, and selection and import notes when there is room. Narrower windows retain a scrollable fallback.
+
+The backup dialog used to append errors and completion messages below the backup and restore controls. On a phone, the operation could finish with the result entirely off screen. The dialog now scrolls the main content separately, with a dedicated feedback area for progress, cancellation, failure and completion. A regular download still asks the user to check their downloads because browser download completion cannot be guaranteed.
+
+### Verification
+
+The optimized static build and TypeScript check passed. All 67 automated tests passed without skips. The new [critical UX browser test](tests/critical-ux-browser.mjs) uses a fresh Chrome profile, explicit touch emulation and synthetic ZIPs. It loads the local staging build, waits for the service worker and switches offline before creating or importing any conversations. It checks both import paths, Back navigation, the separate-chat choice, captionless media, selection across all four gallery tabs, previewing selected text and the repeat warning. The WhatsApp case confirms an overlapping merge without skipping and verifies that both repeated messages remain in the original conversation.
+
+| Synthetic export | Portrait width | Previous message area at 640 × 320 | Updated message area at 640 × 320 |
+| --- | ---: | ---: | ---: |
+| WhatsApp | 320 px | 42 px | 134 px |
+| Telegram with notes expanded | 375 px | 0 px | 125 px |
+| Messenger | 360 px | 42 px | 134 px |
+| Instagram | 390 px | 42 px | 134 px |
+
+These figures measure the message scroller in CSS pixels with both a search result and a selection active. The test checked that the Focus, Copy and First controls remained visible and unobstructed. The 320 × 568 backup test checked that an invalid ZIP error, successful download preparation and successful restoration were visible without scrolling to find the response. The existing nested folder, backup, and reading tests passed, including original conversation identity after reload, attachment hashes, recovery, bookmarks, reading position, share cancellation and manual clipboard fallback.
+
+Search and readiness regressions also passed. The 105,000-message search run exercised recursive scopes, Unicode, long jumps, offscreen selection and text sharing. Four example queries took 163–407 ms on this machine. The sampled automated accessibility scan reported no violations. Offline reload with the preview server stopped, the installability check and the four platform import checks passed.
+
+These tests used desktop Chrome with mobile viewport and touch emulation. Physical Android Back gestures, iOS Safari, native share targets and real device storage behavior still require device testing. Expanded import notes have their own short scroll area. Rotating the device can move the highlighted message outside the visible area while its selection is retained. This local Phase 1 build has not been deployed.

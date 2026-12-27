@@ -137,13 +137,15 @@ export function BackupDialog({items,initial,bookmarks,close}:Props) {
         </div>
       </section>}
       <p className="flex gap-2"><LockKeyhole/>SHA-256 checksums verify integrity, not authenticity. Only restore backups you trust.</p>
+    </div>
+    {(error || note || busy) && <div className="backup-feedback">
       {error && <p role="alert">{error}</p>}
       {note && <p role="status">{note}</p>}
-      {busy && <section>
+      {busy && <>
         <span role="status">{stage} · {percent}%</span>
         <progress max={100} value={percent}/>
         <button className="btn" onClick={cancel}>Cancel</button>
-      </section>}
-    </div>
+      </>}
+    </div>}
   </dialog>;
 }

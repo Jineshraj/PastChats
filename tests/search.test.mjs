@@ -5,6 +5,7 @@ import { matchAssets } from "../src/core/archive.ts";
 import { parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
 import { buildPage, emptyFilters, highlights, PAGE, searchIndex } from "../src/core/search.ts";
 import { selectedText, sendText } from "../src/core/selection.ts";
+import { whatsappCaption as caption } from "../src/core/archive.ts";
 
 const find = (index,filter,saved)=>searchIndex(index,{...emptyFilters,...filter},saved);
 
@@ -66,6 +67,18 @@ test("block postings agree with full scan across 105,000 messages", t=>{
     t.diagnostic(query+" "+Math.round(performance.now()-start)+" ms");
     assert.deepEqual(results,rows.filter(row=>row.text.includes(query)).map(row=>row.sequence));
   }
+});
+
+test("attachment markers are excluded and blank shares never touch the clipboard",async ()=>{
+  assert.equal(caption("photo.jpg (file attached)"),"");
+  assert.equal(caption("<Media omitted>"),"");
+  assert.equal(caption("IMG-20260401-WA0001.jpg"),"");
+  assert.equal(caption("\u200e<attached: photo.jpg>\nമീര 🌻"),"മീര 🌻");
+  assert.equal(caption("photo.jpg (file attached)\nFamily photo"),"Family photo");
+  const sent=[];
+  const device={share:p=>sent.push(p),clipboard:{writeText:t=>sent.push(t)}};
+  for(const share of [true,false]) await assert.rejects(sendText("  \n",share,device),/No text/);
+  assert.deepEqual(sent,[]);
 });
 
 test("share is text only, preserves order, handles fallback and respects cancellation",async ()=>{

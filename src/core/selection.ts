@@ -12,6 +12,7 @@ export function selectedText(messages: Iterable<Selected>, names:boolean, times:
 
 // Pass only text to the native picker. Cancelling is never consent to copy.
 export async function sendText(text:string, share:boolean, device:Navigator = navigator) {
+  if (!text.trim()) throw new Error("No text to copy or share.");
   if (share) {
     try {
       const payload={text};

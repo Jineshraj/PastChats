@@ -14,7 +14,7 @@ import type { Conversation } from "@/core/library";
 import type { ImportSummary, SavedMessage } from "@/core/import";
 import { displayDate } from "@/core/parsers/whatsapp";
 import { FileText, Image as ImageIcon, Link2, Mic } from "lucide-react";
-import type { Group } from "@/core/archive";
+import { whatsappCaption, type Group } from "@/core/archive";
 import { Health } from "./Health";
 import { Attachment } from "./Attachment";
 import { Gallery } from "./Gallery";
@@ -51,13 +51,13 @@ function formatted(row:SavedMessage, text:string) {
   return [...parts,text.slice(pos)];
 }
 
-function MessageRow({ row, platform, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
-  platform:Conversation["platform"];
+function MessageRow({ row, platform, body, perspective, color, marked, selected, select, bookmark, query, selecting, copy, share }: {
+  platform:Conversation["platform"]; body:string;
   row:SavedMessage; perspective?:string; color:number; marked:boolean; selected:boolean;
   select:()=>void; bookmark:()=>void; query?:string; selecting:boolean; copy:()=>void; share:()=>void;
 }) {
   const mine = row.sender && row.sender === perspective;
-  const text = row.attachments && platform==="whatsapp" && !query ? row.text.replace(/[\u200e\u200f]?<attached:[^<>]+>/gi,"").replace(/^.*\(file attached\)\s*$/gim,"").trim() : row.text;
+  const canShare=!!body.trim();
   return <>
     {row.startsDay && row.timestamp !== null && <div className="day-label"><span>{(platform==="instagram"?localDate:displayDate).format(row.timestamp)}</span></div>}
     <article className={row.type + (mine ? " mine" : "")} title={row.originalTimestamp || "Unrecognized entry"}>
@@ -67,20 +67,22 @@ function MessageRow({ row, platform, perspective, color, marked, selected, selec
           <time>{(platform==="instagram"?localClock:clock).format(row.timestamp!)}</time></>}
         <div className="message-actions">
           {marked && <button title="Remove bookmark" aria-pressed="true" onClick={bookmark}><Bookmark fill="currentColor"/></button>}
-          {selecting && <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
+          {selecting && canShare && <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
             {selected?<SquareCheck/>:<Square/>}
           </button>}
           <Actions label="Message actions">
-            <button onClick={copy}><Copy/>Copy text</button>
-            <button onClick={share}><Share2/>Share text</button>
+            {canShare ? <>
+              <button onClick={copy}><Copy/>Copy text</button>
+              <button onClick={share}><Share2/>Share text</button>
+            </> : <p className="p-3">No message text to copy or share. Only text messages and captions can be selected.</p>}
             <button onClick={bookmark}><Bookmark/>{marked?"Remove bookmark":"Bookmark message"}</button>
-            <button onClick={select}><SquareCheck/>{selected?"Deselect message":"Select message"}</button>
+            {canShare && <button onClick={select}><SquareCheck/>{selected?"Deselect message":"Select message"}</button>}
           </Actions>
         </div>
       </div>
       {row.telegram?.replyTo!==undefined && <blockquote>Reply to <bdi>{row.telegram.quote || "message #"+row.telegram.replyTo}</bdi></blockquote>}
       {row.attachments?.map((a,i) => <Attachment key={i} asset={a} id={row.conversationId}/>)}
-      <div className="message-text" dir="auto">{query?<Highlight text={text} query={query}/>:formatted(row,text)}</div>
+      <div className="message-text" dir="auto">{query?<Highlight text={row.text} query={query}/>:formatted(row,body)}</div>
       {!!row.reactions?.length && <details className="reactions">
         <summary>{[...new Set(row.reactions.map(r=>r.reaction))].slice(0,5).join(" ")} · {row.reactions.length} {row.reactions.length===1?"reaction":"reactions"}</summary>
         {row.reactions.map((r,i)=><div key={i}>{r.reaction} <bdi>{r.actor}</bdi></div>)}
@@ -89,8 +91,21 @@ function MessageRow({ row, platform, perspective, color, marked, selected, selec
   </>;
 }
 
+function shareable(row:SavedMessage,platform:Conversation["platform"]):Selected {
+  const {sequence,sender,originalTimestamp,text}=row;
+  return {sequence,sender,originalTimestamp,text:platform==="whatsapp" && row.attachments ? whatsappCaption(text) : text};
+}
+
 export default function Timeline({ conversation, summary, ...tools }: { conversation: Conversation; summary: ImportSummary } & Tools) {
   const [tab,setTab] = useState<Group | "Chat">("Chat");
+  const [selected,setSelected] = useState(new Map<number,Selected>());
+  function toggle(row:Selected) {
+    setSelected(before=>{
+      const next = new Map(before);
+      if (!next.delete(row.sequence)) next.set(row.sequence,row);
+      return next;
+    });
+  }
   useEffect(()=>{ if (tools.target) setTab("Chat"); },[tools.target]);
   return <section className="chat-view" aria-label="Read-only chat">
     <div className="viewer-nav">
@@ -102,13 +117,16 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
       </nav>
       <Health local={conversation.platform==="instagram"} summary={summary} imports={conversation.imports}/>
     </div>
-    {tab === "Chat" ? <Messages conversation={conversation} summary={summary} {...tools}/> :
+    {tab === "Chat" ? <Messages conversation={conversation} summary={summary} selected={selected}
+      toggle={toggle} clear={()=>setSelected(new Map())} {...tools}/> :
       summary.report ? <Gallery key={tab} id={conversation.id} group={tab} count={summary.report.groups[tab]}/> :
       <p className="p-5">This older import has no gallery index. Import the original file again to build one.</p>}
   </section>;
 }
 
-function Messages({ conversation, summary, marks, target, jump }: { conversation:Conversation; summary:ImportSummary } & Tools) {
+function Messages({ conversation, summary, marks, target, jump, selected, toggle, clear }: {
+  conversation:Conversation; summary:ImportSummary; selected:Map<number,Selected>; toggle:(row:Selected)=>void; clear:()=>void;
+} & Tools) {
   const { id, perspective } = conversation;
   const local=conversation.platform==="instagram";
   const scroll = useRef<HTMLDivElement>(null);
@@ -137,14 +155,6 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
   const [rows, setRows] = useState<SavedMessage[]>([]);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
-  const [selected,setSelected] = useState(new Map<number,Selected>());
-  function toggle({sequence,text,sender,originalTimestamp}:SavedMessage) {
-    setSelected(before=>{
-      const next = new Map(before);
-      if (!next.delete(sequence)) next.set(sequence,{sequence,text,sender,originalTimestamp});
-      return next;
-    });
-  }
   const virtual = useVirtualizer({
     count: summary.count, getScrollElement: () => scroll.current,
     estimateSize: () => 82, overscan: 7, initialOffset:place.index*82,
@@ -217,7 +227,7 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
         {focus?<X/>:<BookOpen/>}<span>{focus?"Exit focus":"Focus"}</span>
       </button>
     </div>
-    <Selection ref={actions} selected={selected} clear={()=>setSelected(new Map())}/>
+    <Selection ref={actions} selected={selected} clear={clear}/>
     {summary.unknown > 0 && <details className="chat-warnings">
       <summary>Import notes · {summary.unknown} unrecognized</summary>
       {summary.warnings.map(w => <p key={w}>{w}</p>)}
@@ -227,13 +237,14 @@ function Messages({ conversation, summary, marks, target, jump }: { conversation
       <div className="timeline" style={{ height: virtual.getTotalSize() }}>
         {visible.map(v => {
           const row = rows[v.index - (rows[0]?.sequence ?? 0)];
+          const message=row && shareable(row,conversation.platform);
           return <div key={v.key} ref={row ? virtual.measureElement : undefined}
             data-index={v.index} className={"message-row"+(target?.sequence===v.index?" is-target":"")+(selected.has(v.index)?" is-selected":"")}
             style={{ transform: "translateY(" + v.start + "px)" }}>
-            {row ? <MessageRow row={row} platform={conversation.platform} perspective={perspective}
-              selecting={selected.size>0} copy={()=>actions.current?.copy(row)} share={()=>actions.current?.share(row)}
+            {row ? <MessageRow row={row} body={message.text} platform={conversation.platform} perspective={perspective}
+              selecting={selected.size>0} copy={()=>actions.current?.copy(message)} share={()=>actions.current?.share(message)}
               marked={!!marks?.has(row.sequence)} selected={selected.has(row.sequence)}
-              query={matches(target,row.sequence) ? target?.query : undefined} select={()=>toggle(row)}
+              query={matches(target,row.sequence) ? target?.query : undefined} select={()=>toggle(message)}
               bookmark={()=>setBookmark(id,row.sequence,!marks?.has(row.sequence)).catch(()=>setError("Could not update bookmark."))}
               color={summary.participants.indexOf(row.sender || "") % 7}/> : <span>Loading…</span>}
           </div>;
