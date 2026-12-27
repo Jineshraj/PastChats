@@ -1,8 +1,9 @@
 import { localClock, localDate, localStamp, localDay } from "@/core/time";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowDownToLine, ArrowUpToLine, BookOpen, Copy, Share2, Minus, Plus, MessagesSquare, TriangleAlert, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, BookOpen, Copy, Share2, MessagesSquare, TriangleAlert, X } from "lucide-react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { changePerspective, loadMessages, setBookmark } from "@/db/library";
+import { loadMessages, setBookmark } from "@/db/library";
+import { ReadingSettings, TextSize } from "./ReadingSettings";
 import { Bookmark, CalendarDays, Square, SquareCheck } from "lucide-react";
 import { Highlight } from "../search/Highlight";
 import type { Target } from "../search/Finder";
@@ -98,6 +99,11 @@ function shareable(row:SavedMessage,platform:Conversation["platform"]):Selected 
 
 export default function Timeline({ conversation, summary, ...tools }: { conversation: Conversation; summary: ImportSummary } & Tools) {
   const [tab,setTab] = useState<Group | "Chat">("Chat");
+  const [source,setSource]=useState<Target>();
+  function showSource(sequence:number) {
+    setSource({id:conversation.id,sequence,query:"",matches:new Uint32Array()});
+    setTab("Chat");
+  }
   const [selected,setSelected] = useState(new Map<number,Selected>());
   function toggle(row:Selected) {
     setSelected(before=>{
@@ -106,20 +112,23 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
       return next;
     });
   }
-  useEffect(()=>{ if (tools.target) setTab("Chat"); },[tools.target]);
+  useEffect(()=>{
+    setSource(undefined);
+    if (tools.target) setTab("Chat");
+  },[tools.target]);
   return <section className="chat-view" aria-label="Read-only chat">
     <div className="viewer-nav">
       <nav aria-label="Conversation sections">
         {(Object.keys(tabs) as (Group | "Chat")[]).map(name => {
           const Icon = tabs[name];
-          return <button key={name} aria-pressed={tab === name} onClick={()=>setTab(name)}><Icon/>{name}</button>;
+          return <button key={name} aria-pressed={tab === name} onClick={()=>{setSource(undefined);setTab(name);}}><Icon/>{name}</button>;
         })}
       </nav>
       <Health local={conversation.platform==="instagram"} summary={summary} imports={conversation.imports}/>
     </div>
     {tab === "Chat" ? <Messages conversation={conversation} summary={summary} selected={selected}
-      toggle={toggle} clear={()=>setSelected(new Map())} {...tools}/> :
-      summary.report ? <Gallery key={tab} id={conversation.id} group={tab} count={summary.report.groups[tab]}/> :
+      toggle={toggle} clear={()=>setSelected(new Map())} {...tools} target={source ?? tools.target}/> :
+      summary.report ? <Gallery key={tab} id={conversation.id} group={tab} count={summary.report.groups[tab]} show={showSource}/> :
       <p className="p-5">This older import has no gallery index. Import the original file again to build one.</p>}
   </section>;
 }
@@ -178,6 +187,7 @@ function Messages({ conversation, summary, marks, target, jump, selected, toggle
     const frame = requestAnimationFrame(()=>{
       refined.current = target;
       virtual.scrollToIndex(target.sequence,{align:"center"});
+      if (!target.matches.length) scroll.current?.focus({preventScroll:true});
       const hit = scroll.current?.querySelector<HTMLElement>(".is-target mark");
       if (hit && scroll.current && hit.closest("article")!.offsetHeight>scroll.current.clientHeight)
         hit.scrollIntoView({block:"center"});
@@ -210,19 +220,9 @@ function Messages({ conversation, summary, marks, target, jump, selected, toggle
       {focus ? <bdi className="reading-name truncate">{conversation.name}</bdi> : <>
       <span className="chat-count">{summary.count.toLocaleString()} {summary.count===1?"message":"messages"}</span>
       <button title="Jump to date" onClick={jump}><CalendarDays/><span>Jump to date</span></button>
-      <label className="perspective flex items-center gap-2"><span>My Perspective</span>
-        <select aria-label="My Perspective" value={perspective ?? ""} onChange={e => {
-          changePerspective(id,e.target.value).catch(() => setError("Could not save your perspective."));
-        }}>
-          <option value="">Neutral</option>
-          {summary.participants.map(name => <option key={name} value={name}>{name}</option>)}
-        </select>
-      </label></>}
-      <div className="size-controls ml-auto" role="group" aria-label="Message text size">
-        <button title="Decrease text size" disabled={size<=13} onClick={()=>resize(size-1)}><Minus/></button>
-        <button title="Reset text size" onClick={()=>resize(15)} aria-label={"Reset text size, currently "+size+" pixels"}>Aa</button>
-        <button title="Increase text size" disabled={size>=24} onClick={()=>resize(size+1)}><Plus/></button>
-      </div>
+      <ReadingSettings id={id} perspective={perspective} participants={summary.participants} size={size} resize={resize}/>
+      </>}
+      {focus && <TextSize size={size} resize={resize}/>}
       <button className="focus-toggle" aria-pressed={focus} title={focus?"Exit focus mode":"Focus mode"} onClick={()=>setFocus(!focus)}>
         {focus?<X/>:<BookOpen/>}<span>{focus?"Exit focus":"Focus"}</span>
       </button>

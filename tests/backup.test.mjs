@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { BlobReader, BlobWriter, ZipReader, ZipWriter } from "@zip.js/zip.js/lib/zip-core.js";
 import { createHash } from "node:crypto";
-import { db, saveImport, setBookmark, applyAction, loadMessages, previewMerge, originalFile, searchPage } from "../src/db/library.ts";
+import { db, saveImport, setBookmark, applyAction, loadMessages, previewMerge, originalFile, searchPage, gallerySource } from "../src/db/library.ts";
 import { exportBackup } from "../src/db/backup.ts";
 import { verifyBackup } from "../src/db/restore.ts";
 import { openZip } from "../src/core/zip.ts";
@@ -109,6 +109,8 @@ test("recover a missing file from an overlapping ZIP without replacing a message
   const rows=await loadMessages(id,0,2);
   assert.equal(rows[0].text,before.text);
   assert.equal(rows[0].attachments[0].state,"available");
+  assert.equal(rows[0].attachments[0].sourceSequence,0);
+  assert.equal(await gallerySource(id,rows[0].attachments[0],signal),0);
   assert.equal((await db.conversations.get(id)).imports[1].recovered,1);
   assert.ok((await originalFile(id,a.index)).size>0);
 });
@@ -140,6 +142,11 @@ test("scope, restores, original media, nested folders, provenance and bookmarks 
   assert.ok(await db.bookmarks.get([clone.id,1]));
   const rows=async id=>(await loadMessages(id,0,14)).map(({conversationId,attachments,...r})=>r);
   assert.deepEqual(await rows(clone.id),await rows(id));
+  const restored=await db.assets.where("conversationId").equals(clone.id).toArray();
+  for (const asset of restored) {
+    if (asset.references) assert.ok(Number.isInteger(asset.sourceSequence));
+    assert.equal(await gallerySource(clone.id,asset,signal),asset.sourceSequence);
+  }
   for(const file of await db.files.where("conversationId").equals(id).toArray()) {
     assert.equal(await sha256(await originalFile(clone.id,file.index)),createHash("sha256").update(new Uint8Array(await file.blob.arrayBuffer())).digest("hex"));
   }

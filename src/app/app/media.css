@@ -20,6 +20,10 @@
   & .gallery-grid.links { grid-template-columns:1fr }
   & .gallery-card { min-width:0; padding:10px; border:1px solid var(--line); border-radius:7px; background:var(--surface) }
   & .gallery-card small { display:block; font-size:11px; color:var(--muted); margin-top:6px }
+  & .gallery-source { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+  & .gallery-source small { flex:1 1 80px; min-width:0; margin:0 }
+  & .gallery-source button { margin-left:auto; min-height:32px; font-size:12px; padding-inline:6px }
+  & .gallery-source button svg { width:14px }
   & .link-row { display:flex; justify-content:space-between; gap:8px; align-items:center; color:var(--blue) }
   & .link-row bdi { user-select:all }
   & .attachment { margin:5px 0; width:100%; min-width:0; color:var(--secondary); background:var(--canvas); border-radius:6px; border:1px solid var(--line) }

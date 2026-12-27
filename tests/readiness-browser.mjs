@@ -157,6 +157,18 @@ async function test() {
   if(mode==="audit") await audit("viewer");
   await load("Family.zip");
   await page.waitForFunction(()=>document.querySelector(".image-open img")?.naturalWidth>0);
+  if (mode==="audit") {
+    await page.setViewport({width:320,height:568});
+    await click(".reading-settings");
+    await page.waitForSelector(".reading-dialog[open]");
+    await audit("mobile reading settings");
+    await click('.reading-dialog [title="Close"]');
+    await click(".viewer-nav nav button:nth-child(2)");
+    await page.waitForSelector(".gallery-source button");
+    await audit("mobile gallery navigation");
+    await click(".viewer-nav nav button:nth-child(1)");
+    await page.setViewport({width:1280,height:780});
+  }
   await click(".rail > .tree-row");
   await page.waitForSelector(".backup-dialog");
   if(mode==="audit") await audit("storage");

@@ -184,10 +184,10 @@ function normalize(chat:SourceChat, entries:Map<string,Entry|null>, transcript:s
       row.text="[Unsupported Telegram message]";
       unsupported++;
     }
-    addLinks(row.text,assets,checkLimit);
+    addLinks(row.text,assets,checkLimit,row.sequence);
     for (const href of links) {
       meta.hasLink=true;
-      addLinks(href,assets,checkLimit);
+      addLinks(href,assets,checkLimit,row.sequence);
     }
     units+=row.text.length+(sender?.length??0)+row.originalTimestamp.length;
     messages.push(row);

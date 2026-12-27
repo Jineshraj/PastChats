@@ -1376,3 +1376,52 @@ All four cases checked counts, Recent and Favorites, separate IDs after keeping 
 The Phase 1 checks, nested empty-conversation imports and offline reloads, backup and restore with media hashes and bookmarks, reading position, sharing fallback and large-library search passed. Four sample searches over 105,000 messages took 156–436 ms on this machine. Chrome reported no installability errors. The sampled axe checks reported no violations. The readiness run covered all four platforms and reloaded the workspace with the preview server stopped.
 
 These results use Chrome with emulated touch and viewport sizes. Physical Android and iPhone keyboards, native select menus, download handling and screen readers still need device checks. Name matches cannot prove that two exports contain the same messages. Display numbers can change if a matching chat is added, removed or renamed. Folder counts describe direct children. Deep paths may be shortened on screen. There was no database migration, new dependency or deployment in this phase.
+
+## Phase 3 reading experience
+
+This local change covers UX review items 15, 16, 19 and 23. The library design, archive folders, search controls, data storage model and public pages stay in place.
+
+### Reading controls and perspective
+
+On a narrow phone, the perspective label disappeared and left a selector saying only “Neutral”. It competed with the date button, three font controls and Focus. The normal toolbar now keeps Jump to date, Reading and Focus directly accessible. [Reading settings](src/features/viewer/ReadingSettings.tsx) groups perspective and text size in a native dialog that opens as a bottom sheet on phones. A visible label and a short explanation show what choosing a sender does. Selecting a participant places their messages on the right. Neutral restores the original alignment. This affects the view only.
+
+The dialog reuses the conversation’s existing perspective field and the existing browser text-size preference. A preview and pixel value show changes immediately. Focus mode keeps the same size controls in reach without showing the normal toolbar. Switching sizes continues to use the saved virtual reading position. No new preference store or external service is involved.
+
+### Returning from the gallery to the right message
+
+Gallery entries previously stored counts, filenames and asset IDs. Counts alone could not locate the message, and filenames could repeat in different folders. URLs can appear more than once. A Telegram text link may display only its label in the message.
+
+**Show in chat** uses the conversation ID and a local message sequence. The [gallery](src/features/viewer/Gallery.tsx) opens the Chat tab and the reader uses its existing virtual jump and highlighting behavior. The message scroller receives focus. The lookup does not open the URL or fetch media. An unlinked file has no jump action. A reused file opens the first message referencing it. Each URL occurrence has its own gallery entry and can return to its own message.
+
+New imports retain an optional source sequence on gallery assets. URL references use the same link extraction rules as before. Attachment sources are assigned after Messenger and Instagram timestamps have been sorted and after optional WhatsApp overlap removal. When an incremental import recovers a missing file, it keeps the original reference. Portable backups retain the optional field. Restore checks that a supplied value is an integer in the conversation’s range. Older backups remain readable. This required no IndexedDB version change or bulk rewrite.
+
+[Local lookup](src/db/library.ts) checks the referenced message before jumping. Existing libraries without source pointers are read on demand in pages of 256 messages. File references match by asset index within the same conversation. The fallback counts URL occurrences in gallery order, including Telegram text links. Changing tabs or starting another lookup cancels the prior navigation. The fallback never reads attachment blobs. If a source cannot be located, the user stays in the gallery with an explanation.
+
+### Mobile layout and problems caught during testing
+
+The reader uses the original icons and type styles. The updated mobile controls reserve at least 44 × 44 CSS pixels for the tested actions, including Health, the settings controls, gallery navigation, message actions and the close controls for backup, Health and the full-screen viewer.
+
+The first narrow landscape run revealed that the warning dot beside Health pushed the gallery tabs slightly past their available width. We gave the gallery side more room in the shared landscape row. At the narrowest sizes the redundant Health icon can disappear while its text and warning remain. At 640 × 320 with search and message selection active, the measured chat area was 128 px for WhatsApp, Messenger and Instagram and 121 px for Telegram with expanded notes.
+
+The new browser test initially passed a raw File to a test API expecting a file payload. It now converts the generated WhatsApp ZIP in the same way as the other platforms. The test also locates the perspective control by its accessible combobox name. Another assertion assumed the first Messenger media card was a photo. The fixture’s export order actually puts a sticker first, while the timeline sorts by time. The test now checks the sticker and the photo separately against their own source messages.
+
+### Verification
+
+The optimized static build and TypeScript check passed. All 71 automated tests passed with no skips. The [gallery lookup tests](tests/gallery-source.test.mjs) cover duplicate filenames, isolation between conversations, a reference beyond two legacy pages, cancellation, unlinked files, repeated URLs and Telegram text links. The [backup tests](tests/backup.test.mjs) also check recovered attachment locations and restored gallery sources.
+
+The new [reading browser checks](tests/reader-ux-browser.mjs) use freshly generated synthetic ZIPs, disposable Chrome storage and touch emulation. The test disconnects the browser after service worker setup and before importing. It checks perspective changes and reset, text size after reload, Focus mode, Back, target sizes and the actual visibility of the expected source message after each jump.
+
+| Platform | Portrait viewport | Gallery cases |
+| --- | --- | --- |
+| WhatsApp | 320 × 568 | 1,500 messages, reused image, unlinked image, document and the second occurrence of a repeated URL |
+| Telegram | 375 × 568 | Photo, voice note, document and a formatted link with a separate destination |
+| Messenger | 360 × 568 | Sticker, photo, audio, document and shared link across two JSON parts |
+| Instagram | 390 × 568 | Photo, audio and shared link across two JSON parts |
+
+All four also ran at 640 × 320. The desktop check opened settings at 1280 × 800 and dismissed them with Escape.
+
+The existing critical UX and library tests also passed, including selection across tabs, nested folder imports, empty-conversation identity, visible backup feedback and duplicate handling. The backup, reading and search regressions passed with matching media hashes and bookmarks, saved reading positions, text-only sharing, clipboard fallback and offline reload. Four example queries over 105,000 messages took 176–571 ms on this machine. The readiness test reloaded the app with the preview server stopped. Chrome reported no installability errors and the sampled axe checks reported no violations, including the mobile reading dialog and media gallery at 320 × 568.
+
+### Remaining limits
+
+A reused attachment opens its first reference. Older archives may take longer to locate a late message. Old Telegram exports without complete text-link metadata can make a link’s original position ambiguous. Synthetic audio exercises gallery navigation and unsupported playback handling. It does not establish codec compatibility on a phone. Physical Android and iPhone testing, native picker behavior and screen reader checks remain outstanding. This phase was tested locally and has not been deployed.

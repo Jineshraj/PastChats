@@ -11,6 +11,8 @@ export interface Asset {
   size: number;
   state: State;
   references: number;
+  // First source message, in the final conversation order. Absent on older imports.
+  sourceSequence?: number;
 }
 export const styles = ["bold","italic","underline","strikethrough","code","pre","blockquote","text_link"] as const;
 export type Span = {style:typeof styles[number]; start:number; end:number};
@@ -142,12 +144,17 @@ function* markers(text: string) {
   }
 }
 
-export function addLinks(text:string, assets:Asset[], checkLimit:()=>void) {
+export function* linkNames(text:string, checkLimit?:()=>void) {
   for (const link of text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
-    checkLimit();
+    checkLimit?.();
     if (link[0].length > 8192) continue;
-    const name = link[0].replace(/[.,!?;:)\]]+$/, "");
-    assets.push({ index: assets.length, kind: "link", group:"Links", references:1,
+    yield link[0].replace(/[.,!?;:)\]]+$/, "");
+  }
+}
+
+export function addLinks(text:string, assets:Asset[], checkLimit:()=>void, sourceSequence:number) {
+  for (const name of linkNames(text,checkLimit)) {
+    assets.push({ index: assets.length, kind: "link", group:"Links", references:1, sourceSequence,
       name, mime:"", state:"available", size:0 });
   }
 }
@@ -188,7 +195,7 @@ export function matchAssets(messages: ArchiveMessage[], files: Asset[], transcri
       a.references++;
       (m.attachments ??= []).push(a);
     }
-    addLinks(m.text,assets,checkLimit);
+    addLinks(m.text,assets,checkLimit,m.sequence);
   }
   return assets;
 }

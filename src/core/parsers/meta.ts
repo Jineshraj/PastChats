@@ -271,7 +271,7 @@ function normalize(label:string,chat:Thread,lookup:Map<string,Entry|null>,signal
       row.startsDay=day!==lastDay;
       lastDay=day;
     }
-    addLinks(row.text,assets,limit);
+    addLinks(row.text,assets,limit,row.sequence);
   });
   if (unknown) warnings.push("Messages with invalid dates kept at the end · "+unknown);
   if (placeholders) warnings.push("Unsupported messages retained as placeholders · "+placeholders);

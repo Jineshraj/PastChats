@@ -3,7 +3,7 @@ import { buildPage, packPage, unpackPage, PAGE } from "../core/search.ts";
 import type { StructuredChat, StructuredPlatform } from "../core/parsers/structured.ts";
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
-import { ArchiveError, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
+import { ArchiveError, linkNames, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
 import { overlapMatcher, recoverable, type MergePlan } from "../core/merge.ts";
 import { initialFolders, pathTo, planChange, type Action, type Conversation, type Folder, type Item, type ImportRecord } from "../core/library.ts";
 import { ROWS } from "../core/backup.ts";
@@ -133,6 +133,46 @@ export function galleryPage(id: string, group: Group, start: number) {
   return db.assets.where("[conversationId+group+index]").between([id,group,start], [id,group,Infinity]).limit(48).toArray();
 }
 
+// Never navigate outside this chat or use a filename as an identifier.
+// Old archives have no source pointers. Read only small message pages on
+// demand, and stop if the user leaves the gallery. No media blobs are read.
+export async function gallerySource(id:string, asset:Asset, signal:AbortSignal) {
+  if (!asset.references || signal.aborted) return;
+  const link=asset.kind==="link";
+  const attached=(row:SavedMessage)=>row.attachments?.some(a=>a.index===asset.index);
+  if (asset.sourceSequence!==undefined) {
+    const row=await db.messages.get([id,asset.sourceSequence]);
+    if (!row) return;
+    if (link) {
+      if (row.telegram?.hasLink) return row.sequence;
+      for (const url of linkNames(row.text)) if (url===asset.name) return row.sequence;
+    } else if (attached(row)) return row.sequence;
+  }
+  // Each URL occurrence has its own gallery entry, even when the text is
+  // repeated. Reconstruct its ordinal in import order, including Telegram
+  // text links whose href was stored only in the gallery.
+  let ordinal=link ? await db.assets.where("[conversationId+group+index]")
+    .between([id,"Links",0],[id,"Links",asset.index]).count() : 0;
+  for (let start=0;!signal.aborted;start+=256) {
+    const rows=await messageRange(id,start,start+256);
+    for (const row of rows) {
+      if (!link) {
+        if (attached(row)) return row.sequence;
+        continue;
+      }
+      for (const url of linkNames(row.text)) {
+        if (ordinal--===0) return url===asset.name ? row.sequence : undefined;
+      }
+      if (row.telegram?.hasLink) {
+        const hidden=Math.max(1,row.telegram.spans?.filter(s=>s.style==="text_link").length ?? 0);
+        if (ordinal<hidden) return row.sequence;
+        ordinal-=hidden;
+      }
+    }
+    if (rows.length<256) return;
+  }
+}
+
 export async function originalFile(id: string, index: number) {
   const file = await db.files.get([id,index]);
   if (!file) throw Error("File is unavailable.");
@@ -206,6 +246,11 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       const files=fileAssets(inventory).map(a=>({...a,references:0}));
       inventory={...inventory,assets:matchAssets(messages,files,inventory.transcript)};
     }
+    // The parsers share asset objects with the rows. Wait for timestamp sorting
+    // and any WhatsApp overlap removal before recording the first occurrence.
+    for (const row of messages) {
+      for (const asset of row.attachments ?? []) asset.sourceSequence ??= row.sequence;
+    }
     const appended:Asset[]=[];
     let written = 0;
     const sizeWeight = inventory.fileBytes ? 70 : 0;
@@ -237,6 +282,8 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       const target=targets.get(asset.index);
       if (blob && target && source) {
         asset.index=target.index;
+        // Recovery keeps the original reference, including legacy lookups.
+        asset.sourceSequence=target.sourceSequence;
         asset.references+=target.references;
         source.recovered++;
         Object.assign(target,asset);

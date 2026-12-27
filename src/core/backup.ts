@@ -94,6 +94,7 @@ export function stored(a:Asset) {
   return a.kind!=="link" && (a.state==="available" || a.state==="unsupported");
 }
 export function checkAsset(a:Asset,index:number) {
+  check(a.sourceSequence===undefined || number(a.sourceSequence));
   check(a.index===index && text(a.name) && a.name.length<=8192 && number(a.references) &&
     number(a.size) && a.size<=128*1024**2 && ["available","unsupported","corrupt","missing","ambiguous"].includes(a.state));
   if (a.kind==="link") {

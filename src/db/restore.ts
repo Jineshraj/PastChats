@@ -92,7 +92,11 @@ async function walk(source:Source,signal:AbortSignal,progress:Progress,write:boo
     for (let n=0;n<count;n+=ROWS) {
       const page:Asset[]=await part(i+"/assets/"+n,false);
       check(Array.isArray(page) && page.length===Math.min(ROWS,count-n));
-      for (const a of page) { checkAsset(a,assets.length); assets.push(a); }
+      for (const a of page) {
+        checkAsset(a,assets.length);
+        check(a.sourceSequence===undefined || a.sourceSequence<(restored.summary?.count ?? 0));
+        assets.push(a);
+      }
       if (write) await db.assets.bulkAdd(page.map(a=>({...a,conversationId})));
     }
     let fileBytes=0;
