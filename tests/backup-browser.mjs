@@ -58,8 +58,14 @@ try {
   await el("input[name=name]").fill("Synthetic");
   await click("dialog .primary");
   await page.getByRole("heading",{name:"Synthetic"}).waitFor();
-  await choose(payload);
+  const here=()=>page.getByRole("button",{name:"Import here",exact:true});
+  await here().click();
+  await el(".import-body").getByText("WhatsApp / Synthetic",{exact:true}).waitFor();
+  await el(".file-picker input").setInputFiles(payload);
+  await el(".import-results").waitFor();
+  assert.equal(await page.getByLabel("Destination folder").inputValue(),page.url().split("#")[1]);
   await save();
+  await el('.crumbs [title="Synthetic"]').waitFor();
   await page.getByText("Missing attachment",{exact:true}).waitFor();
   await click('.chat-scroll [title="Message actions"]');
   await page.getByRole("button",{name:"Bookmark message",exact:true}).click();
@@ -142,6 +148,11 @@ try {
   assert.deepEqual(await snapshot(page),old);
   await click('.file-row [title="WhatsApp"]');
   await page.locator("main").getByText("Synthetic",{exact:true}).waitFor();
+  await click('.file-row [title="Synthetic"]');
+  await el('.file-row [title="Earlier"]').waitFor();
+  await here().tap();
+  await el(".import-body").getByText("WhatsApp / Synthetic",{exact:true}).waitFor();
+  await click('.import-dialog [title="Close"]');
   assert.deepEqual(issues,[]);
   console.log("Fresh offline restore, mobile, merge, bookmarks, media hashes and network checks passed");
 } catch(error) {

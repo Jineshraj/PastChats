@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Bookmark, Search, HardDrive } from "lucide-react";
-import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Lock, MessageSquare, Monitor, Moon, PanelLeftClose, Star, Sun, Upload } from "lucide-react";
+import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Import, Lock, MessageSquare, Monitor, Moon, PanelLeftClose, Star, Sun } from "lucide-react";
 import { type Conversation, type Item } from "@/core/library";
 
 export type Theme = "light" | "dark" | "system";
@@ -57,7 +57,7 @@ export function Sidebar({ items, active, ancestors, recent, width, theme, close,
       <button title="Close sidebar" onClick={close}><PanelLeftClose/></button>
     </div>
     <div className="rail-actions grid gap-1.5">
-      <button className="btn primary" onClick={importChat}><Upload/>Import chat</button>
+      <button className="btn primary" onClick={importChat}><Import/>Import chat</button>
     </div>
     <nav className="grow p-2 overflow-auto" aria-label="Archive library">
       {active!=="root" && <button className="tree-row w-full" onClick={()=>find("search")}><Search/>Search all archives</button>}

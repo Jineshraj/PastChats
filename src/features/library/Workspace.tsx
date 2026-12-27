@@ -12,7 +12,7 @@ import { Finder, type FinderMode, type Marks, type Target } from "../search/Find
 import { useSearchWorker } from "../search/useSearch";
 import { Sidebar, type Theme } from "./Sidebar";
 import { EntryDialog, type Dialog } from "./EntryDialog";
-import { Upload } from "lucide-react";
+import { Import } from "lucide-react";
 import { ImportDialog } from "../import/ImportDialog";
 import Timeline from "../viewer/Timeline";
 import { BackupDialog } from "../backup/BackupDialog";
@@ -25,10 +25,9 @@ export default function Workspace() {
   const [items, setItems] = useState<Item[]>();
   const [active, setActive] = useState("root");
   const [dialog, setDialog] = useState<Dialog>();
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<{destination:string; here:boolean}>();
   const [backup,setBackup]=useState(false);
   const openBackup=()=>{setMobile(false); closeFinder(); setBackup(true);};
-  const openImport = () => { setMobile(false); setImporting(true); };
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
@@ -150,6 +149,10 @@ export default function Workspace() {
   }, [active, current?.name, !!items]);
   const conversation = current?.kind === "conversation" ? current : undefined;
   const parentId = conversation?.parentId || current?.id || "";
+  function openImport(here=false) {
+    setMobile(false);
+    setImporting({destination:parentId,here});
+  }
   const conversationId = conversation?.id;
   useEffect(()=>{
     if (target && target.id !== conversationId) closeFinder();
@@ -210,7 +213,7 @@ export default function Workspace() {
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
     <Sidebar items={items} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
-      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={openImport} backup={openBackup}
+      theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })} importChat={()=>openImport()} backup={openBackup}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
       close={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: true }) : setMobile(false)}
       />
@@ -255,7 +258,9 @@ export default function Workspace() {
               <p>{conversation ? platforms[conversation.platform] + " · 0 messages" : current ? "" : "Import a chat export or restore a backup."}</p>
             </div>
             {!conversation && <div className="flex flex-wrap gap-2">
-              <button className="btn primary compact-action" onClick={openImport}><Upload/>Import chat</button>
+              <button className={current ? "btn primary" : "btn primary compact-action"} onClick={()=>openImport(!!current)}>
+                <Import/>{current ? "Import here" : "Import chat"}
+              </button>
               <Actions label="Create new" trigger={<><Plus/>New</>}>
                 <button onClick={() => setDialog({ type: "create", kind: "folder", parentId })}><FolderPlus/>New folder</button>
                 <button onClick={() => setDialog({ type: "create", kind: "conversation", parentId })}><MessageSquarePlus/>New conversation</button>
@@ -281,8 +286,8 @@ export default function Workspace() {
     </main>
     {backup && <BackupDialog items={items} initial={current?.id ?? "root"} close={()=>setBackup(false)}
       bookmarks={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}/>}
-    {importing && <ImportDialog items={items} destination={parentId} close={() => setImporting(false)}
-      done={id => { setImporting(false); navigate(id); }}/>}
+    {importing && <ImportDialog items={items} {...importing} close={() => setImporting(undefined)}
+      done={id => { setImporting(undefined); navigate(id); }}/>}
     {dialog && <EntryDialog dialog={dialog} items={items} close={() => setDialog(undefined)}
       done={id => { setDialog(undefined); if (id) navigate(id); }}/>}
   </div>;

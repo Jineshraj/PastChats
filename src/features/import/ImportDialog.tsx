@@ -1,6 +1,6 @@
 import { localDate, localStamp, localZone } from "@/core/time";
 import { useEffect, useRef, useState } from "react";
-import { FileText, LockKeyhole, TriangleAlert, Upload, X } from "lucide-react";
+import { FileText, Import, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import { pathTo, type Item } from "@/core/library";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
 import { platforms, type Platform } from "@/core/platforms";
@@ -9,7 +9,7 @@ import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
 import type { MergePlan } from "@/core/merge";
 import { bytes, type Report } from "@/core/archive";
 
-type Props = { items: Item[]; destination: string; close: () => void; done: (id: string) => void };
+type Props = { items: Item[]; destination: string; here: boolean; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
 function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean }) {
@@ -41,7 +41,7 @@ function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean
   </div>;
 }
 
-export function ImportDialog({ items, destination, close, done }: Props) {
+export function ImportDialog({ items, destination, here, close, done }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const worker = useRef<Worker | null>(null);
   const [file, setFile] = useState<File>();
@@ -60,7 +60,9 @@ export function ImportDialog({ items, destination, close, done }: Props) {
   const bytesChosen=(file?.size??0)+parts.reduce((n,f)=>n+f.size,0);
   const folders=items.filter(i=>i.kind!=="conversation" && i.platform===platform);
   const [location,setFolder]=useState(destination);
-  const folder=folders.some(f=>f.id===location)?location:platform;
+  const openedFolder=here ? items.find(i=>i.id===destination) : undefined;
+  // An explicit "Import here" must never silently fall back to another platform.
+  const folder=folders.some(f=>f.id===location)?location:here?"":platform;
   const [preview, setPreview] = useState<Preview>();
   const [target,setTarget]=useState("");
   const [merge,setMerge]=useState<MergePlan>();
@@ -181,8 +183,9 @@ export function ImportDialog({ items, destination, close, done }: Props) {
         <button type="button" title="Close" onClick={cancel}><X/></button>
       </div>
       <div className="import-body grid gap-3">
+        {openedFolder && !preview && <p>Import into <strong><bdi>{pathTo(items,openedFolder).map(i=>i.name).join(" / ")}</bdi></strong></p>}
         <label className={"file-picker"+(file?" picked":"")}>
-          {file ? <FileText/> : <Upload/>}
+          {file ? <FileText/> : <Import/>}
           <strong>{parts.length?(parts.length+1)+" JSON parts":file?.name ?? "Choose a chat export"}</strong>
           <p>{file ? bytes(bytesChosen)+" · Choose a different file" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
           <input aria-label="Chat export or numbered JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
@@ -229,7 +232,9 @@ export function ImportDialog({ items, destination, close, done }: Props) {
             {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
           </select></label>}
           {!target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
-          {!target && <label>Destination folder<select value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
+          {!target && !folder && <p role="status">Choose a destination in {platforms[platform]} for this export.</p>}
+          {!target && <label>Destination folder<select required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
+              {!folder && <option value="" disabled>Choose a folder</option>}
               {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}
             </select></label>}
           {platform==="whatsapp" && <details className="date-options" key={preview?.needsChoice?"required":"optional"}
