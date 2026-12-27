@@ -25,7 +25,7 @@ export default function Workspace() {
   const [items, setItems] = useState<Item[]>();
   const [active, setActive] = useState("root");
   const [dialog, setDialog] = useState<Dialog>();
-  const [importing, setImporting] = useState<{destination:string; here:boolean}>();
+  const [importing, setImporting] = useState<{destination:string; here:boolean; emptyChat?:Conversation}>();
   const [backup,setBackup]=useState(false);
   const openBackup=()=>{setMobile(false); closeFinder(); setBackup(true);};
   const [prefs, setPrefs] = useState(initial);
@@ -149,9 +149,9 @@ export default function Workspace() {
   }, [active, current?.name, !!items]);
   const conversation = current?.kind === "conversation" ? current : undefined;
   const parentId = conversation?.parentId || current?.id || "";
-  function openImport(here=false) {
+  function openImport(here=false, emptyChat?:Conversation) {
     setMobile(false);
-    setImporting({destination:parentId,here});
+    setImporting({destination:parentId,here,emptyChat});
   }
   const conversationId = conversation?.id;
   useEffect(()=>{
@@ -269,7 +269,7 @@ export default function Workspace() {
           </div>
           {conversation ? <div className="empty-chat">
             <MessageSquare/><h2>No messages yet</h2>
-            <p>{conversation.platform==="whatsapp"?"Use Import chat and choose this conversation under Import into.":"This is an empty library entry."}</p>
+            <button className="btn primary mt-3" onClick={()=>openImport(false,conversation)}><Import/>Import chat</button>
           </div> : <>
             {table(children, current ? "Contents" : "Platforms")}
             {!current && recent.length>0 && table(recent, "Recent archives")}

@@ -177,12 +177,16 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
 export async function saveImport(name: string, parentId: string, preview: Preview, messages: ArchiveMessage[],
   signal: AbortSignal, progress: (percent: number, stage: string) => void,
   inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>, source?:ImportRecord,
-  merge?:MergePlan, recover=false, platform:"whatsapp"|StructuredPlatform="whatsapp") {
+  merge?:MergePlan, recover=false, platform:"whatsapp"|StructuredPlatform="whatsapp", emptyId?:string) {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
   return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
     signal.throwIfAborted();
-    const previous=merge && await db.conversations.get(merge.id);
+    // Recheck the pinned entry inside the write transaction in case another tab changed it.
+    const previous=emptyId!==undefined ? await db.conversations.get(emptyId) : merge && await db.conversations.get(merge.id);
+    if (emptyId!==undefined && (merge || recover || !source || source.skipped || !previous || previous.summary ||
+      previous.imports?.length || previous.platform!==platform || previous.name!==name || previous.parentId!==parentId))
+      throw new ArchiveError("The conversation changed or is no longer empty. Reopen it and check the destination.");
     if (merge && (!previous || (previous.imports?.length ?? 0)!==merge.revision ||
       (previous.summary?.count ?? 0)!==merge.count || !source || (source.skipped && source.skipped!==merge.overlap)))
       throw new ArchiveError("The destination changed. Choose the file again to refresh the merge preview.");
@@ -314,8 +318,9 @@ export async function saveImport(name: string, parentId: string, preview: Previe
 // Nested saveImport transactions join this parent transaction. A quota
 // failure, cancellation or failed capacity check rolls back every chosen chat.
 export async function saveCollection(platform:StructuredPlatform, chats:StructuredChat[], name:string, parentId:string, file:{name:string;size:number},
-  signal:AbortSignal, progress:(percent:number,stage:string)=>void) {
+  signal:AbortSignal, progress:(percent:number,stage:string)=>void, emptyId?:string) {
   if (!chats.length) throw new ArchiveError("Choose at least one chat.");
+  if (emptyId!==undefined && chats.length!==1) throw new ArchiveError("Choose one chat for this conversation.");
   return db.transaction("rw",[db.folders,db.conversations,db.messages,db.assets,db.files,db.searchPages],async()=>{
     const ids:string[]=[];
     const at=Date.now();
@@ -326,7 +331,7 @@ export async function saveCollection(platform:StructuredPlatform, chats:Structur
       const source={file:file.name,bytes:file.size,at,order:"YMD",transcript:chat.inventory.transcript,
         start:0,received:chat.messages.length,skipped:0,recovered:0};
       ids.push(await saveImport(chats.length===1 ? name : chat.name,parentId,chat.preview,chat.messages,
-        signal,update,chat.inventory,chat.read,source,undefined,false,platform));
+        signal,update,chat.inventory,chat.read,source,undefined,false,platform,emptyId));
     }
     signal.throwIfAborted();
     return ids;

@@ -1,7 +1,7 @@
 import { localDate, localStamp, localZone } from "@/core/time";
 import { useEffect, useRef, useState } from "react";
 import { FileText, Import, LockKeyhole, TriangleAlert, X } from "lucide-react";
-import { pathTo, type Item } from "@/core/library";
+import { pathTo, type Conversation, type Item } from "@/core/library";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
 import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
@@ -9,7 +9,7 @@ import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
 import type { MergePlan } from "@/core/merge";
 import { bytes, type Report } from "@/core/archive";
 
-type Props = { items: Item[]; destination: string; here: boolean; close: () => void; done: (id: string) => void };
+type Props = { items: Item[]; destination: string; here: boolean; emptyChat?: Conversation; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
 function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean }) {
@@ -41,7 +41,7 @@ function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean
   </div>;
 }
 
-export function ImportDialog({ items, destination, here, close, done }: Props) {
+export function ImportDialog({ items, destination, here, emptyChat, close, done }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const worker = useRef<Worker | null>(null);
   const [file, setFile] = useState<File>();
@@ -123,6 +123,12 @@ export function ImportDialog({ items, destination, here, close, done }: Props) {
       w.onerror = w.onmessageerror = unavailable;
       w.onmessage = ({ data }: MessageEvent<ImportResponse>) => {
         if (worker.current !== w) return;
+        if (emptyChat) {
+          const detected:Platform[]|undefined=data.type==="catalog" ? [data.platform] : data.type==="preview" ? [data.batch?.platform ?? "whatsapp"] :
+            data.type==="mixed" ? data.formats : undefined;
+          if (detected && !detected.includes(emptyChat.platform))
+            return fail("This conversation requires a matching export from "+platforms[emptyChat.platform]+".");
+        }
         switch (data.type) {
           case "progress": setStage(data.stage); return setPercent(data.percent);
           case "mixed": setMixed(data.formats); setStatus("idle"); return;
@@ -162,8 +168,10 @@ export function ImportDialog({ items, destination, here, close, done }: Props) {
   }
   const picking=catalog && !preview;
   const fileCount=report ? report.counts.available+report.counts.unsupported : 0;
-  const ready = preview && !preview.needsChoice && preview.start !== null &&
-    (target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder)) && status==="idle";
+  const pinned=emptyChat ?? (!preview ? openedFolder : undefined);
+  const destinationReady=emptyChat ? platform===emptyChat.platform && batchCount<=1 :
+    target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && folders.some(f => f.id === folder);
+  const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && status==="idle";
 
   return <dialog className="import-dialog" ref={dialog} aria-labelledby="import-title" onCancel={e => { e.preventDefault(); cancel(); }}>
     <form onSubmit={event => {
@@ -176,18 +184,19 @@ export function ImportDialog({ items, destination, here, close, done }: Props) {
       setStatus("saving");
       setStage("Checking storage");
       setPercent(0);
-      worker.current?.postMessage({ type: "save", name: title.trim(), parentId: folder, skip, recover } satisfies ImportRequest);
+      worker.current?.postMessage({ type: "save", name: emptyChat?.name ?? title.trim(), parentId: emptyChat?.parentId ?? folder,
+        emptyId:emptyChat?.id, skip, recover } satisfies ImportRequest);
     }}>
       <div className="flex items-center justify-between">
         <h2 id="import-title">{catalog || preview ? "Import "+platforms[platform]+(catalog && batchCount!==1?" chats":" chat") : "Import chat"}</h2>
         <button type="button" title="Close" onClick={cancel}><X/></button>
       </div>
       <div className="import-body grid gap-3">
-        {openedFolder && !preview && <p>Import into <strong><bdi>{pathTo(items,openedFolder).map(i=>i.name).join(" / ")}</bdi></strong></p>}
+        {pinned && <p>Import into <strong><bdi>{pathTo(items,pinned).map(i=>i.name).join(" / ")}</bdi></strong></p>}
         <label className={"file-picker"+(file?" picked":"")}>
           {file ? <FileText/> : <Import/>}
           <strong>{parts.length?(parts.length+1)+" JSON parts":file?.name ?? "Choose a chat export"}</strong>
-          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
+          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : emptyChat ? platforms[emptyChat.platform]+" · "+(emptyChat.platform==="whatsapp"?"TXT":"JSON")+" or ZIP" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
           <input aria-label="Chat export or numbered JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
             onChange={e => {
               const [selected,...extra]=Array.from(e.target.files??[]);
@@ -208,32 +217,32 @@ export function ImportDialog({ items, destination, here, close, done }: Props) {
         </details>}
         {error && <p role="alert">{error}</p>}
         {mixed.length>0 && file && <div className="grid gap-2">
-          <strong>Which app created this export?</strong>
+          <strong>{emptyChat?"Confirm the export platform":"Which app created this export?"}</strong>
           {mixed.includes("whatsapp")?<p>WhatsApp keeps all other files in the ZIP, including unrelated data.</p>:
             <p>These apps can use the same file names and message format.</p>}
           <div className="flex gap-2 flex-wrap">
-            {mixed.map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto","",kind,parts)}>{platforms[kind]}</button>)}
+            {mixed.filter(kind=>!emptyChat || kind===emptyChat.platform).map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto","",kind,parts)}>{platforms[kind]}</button>)}
           </div>
         </div>}
         {preview && <PreviewDetails preview={preview} local={platform==="instagram"}/>}
-        {picking && <ChatPicker platform={platform} chats={catalog} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
+        {picking && <ChatPicker platform={platform} chats={catalog} single={!!emptyChat} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
         {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
           onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
-        {(platform==="messenger" || platform==="instagram") && preview && <p>Times shown in {platform==="instagram"?localZone:"UTC"}. Each import creates new conversations.</p>}
+        {(platform==="messenger" || platform==="instagram") && preview && <p>Times shown in {platform==="instagram"?localZone:"UTC"}.{!emptyChat && " Each import creates new conversations."}</p>}
         {catalog && preview && <div className="flex items-center justify-between">
-          <strong>{batchCount} selected</strong>
+          <strong>{emptyChat?<bdi>{title}</bdi>:batchCount+" selected"}</strong>
           <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>
         </div>}
         {file && preview && <>
-          {platform==="whatsapp" && chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
+          {!emptyChat && platform==="whatsapp" && chats.length>0 && <label>Import into<select value={target} disabled={saving} onChange={e=>{
             setTarget(e.target.value); read(file,order,e.target.value,format);
           }}>
             <option value="">New conversation</option>
             {chats.map(c=><option value={c.id} key={c.id}>{pathTo(items,c).map(p=>p.name).join(" / ")} · {c.kind==="conversation" && (c.summary?.count ?? 0)} messages</option>)}
           </select></label>}
-          {!target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
-          {!target && !folder && <p role="status">Choose a destination in {platforms[platform]} for this export.</p>}
-          {!target && <label>Destination folder<select required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
+          {!emptyChat && !target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
+          {!emptyChat && !target && !folder && <p role="status">Choose a destination in {platforms[platform]} for this export.</p>}
+          {!emptyChat && !target && <label>Destination folder<select required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {!folder && <option value="" disabled>Choose a folder</option>}
               {folders.map(f => <option key={f.id} value={f.id}>{pathTo(items,f).map(n => n.name).join(" / ")}</option>)}
             </select></label>}

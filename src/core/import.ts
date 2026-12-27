@@ -10,7 +10,7 @@ export type ChatChoice = {name:string; count:number};
 export type ImportRequest =
   | { type:"select"; selection:number[]; repair?:boolean }
   | { type: "read"; file: File; parts?:File[]; order: DateChoice; target?:string; format?:Platform }
-  | { type: "save"; parentId: string; name: string; skip?:boolean; recover?:boolean }
+  | { type: "save"; parentId: string; name: string; emptyId?:string; skip?:boolean; recover?:boolean }
   | { type: "cancel" };
 
 export type ImportResponse =

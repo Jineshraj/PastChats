@@ -139,7 +139,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
     } else if (chosen && source) {
       const before=await estimate();
       storageCheck(required,before);
-      const ids=await saveCollection(source.platform,chosen,data.name,data.parentId,{name:file.name,size:inputBytes},controller.signal,progress);
+      const ids=await saveCollection(source.platform,chosen,data.name,data.parentId,{name:file.name,size:inputBytes},controller.signal,progress,data.emptyId);
       if (ids.length===1) {
         const after=await estimate();
         const delta=before.usage===undefined || after.usage===undefined ? undefined : after.usage-before.usage;
@@ -153,7 +153,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
         controller.signal, progress, inventory, zip?.read, {
           file:file.name, bytes:file.size, at:Date.now(), order:parsed.preview.order, ...(zip ? {transcript:zip.transcript} : {}),
           start:merge?.count ?? 0,received:parsed.messages.length,skipped:data.skip && merge?merge.overlap:0,recovered:0,
-        },merge,data.recover);
+        },merge,data.recover,"whatsapp",data.emptyId);
       // Measurement is best effort. The archive is already committed at this point.
       const elapsed = Math.round(performance.now()-started+parseTime);
       const after = await estimate();

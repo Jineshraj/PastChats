@@ -1264,3 +1264,25 @@ The desktop layout hid the main import action whenever the sidebar was expanded.
 Platform folders and custom subfolders now show **Import here** beside **New**. The sidebar keeps its general **Import chat** action. Both entry points and the file chooser use Lucide’s inward-pointing Import icon. The folder action captures the open folder ID and shows its path before file selection. Matching exports default to that folder. If the selected export belongs to another platform or the folder becomes unavailable, the user must choose a valid destination before saving a new chat. This avoids silently writing to another platform’s root. The general import action keeps its previous automatic destination behavior.
 
 The local production build, TypeScript and 65 automated tests passed. In isolated Chrome profiles we created nested folders, imported synthetic WhatsApp TXT, Telegram JSON, Messenger multipart JSON and an Instagram ZIP offline, and reopened the folders after reload. We tested desktop layouts with the sidebar open and collapsed, plus 360 and 320 CSS pixel widths. A Telegram file chosen from a WhatsApp folder left the save action disabled pending a valid destination. The backup regression also checked the folder path before import, then reopened the restored folder and tapped Import here on a narrow screen. The first test attempt retained a button locator tied to the old profile. Resolving it from the active page fixed the test. These checks used simulated mobile widths. The change is local pending release approval.
+
+## Importing into an empty conversation
+
+### Why the folder fix missed this screen
+
+Creating a conversation opens a separate empty state with a message count of zero. The folder toolbar disappears there. The previous fix added **Import here** only to the folder toolbar. WhatsApp users had to open the general importer and locate their entry in the merge list. Telegram, Messenger and Instagram imports created new entries even when the user had already chosen a name and folder.
+
+### What changed
+
+The empty state now shows **Import chat** below **No messages yet**. The dialog keeps the chosen entry and displays its full path during file selection and preview. The user can still change the file, adjust WhatsApp date order and review applicable text encoding options. The destination and name stay fixed. A mismatched platform blocks saving. When the source format is ambiguous, the user must confirm the matching platform. A multi-chat export allows a single selection here. The general importer still allows multiple selections.
+
+The worker passes the existing conversation ID into the IndexedDB write transaction. Before saving any content, the transaction reads the current record and checks its platform, name, parent folder, summary and import history. A rename, move, deletion or competing import stops the save. The importer keeps the existing ID, creation time and favorite status and adds the new provenance, messages, media and search index using the existing import pipeline. There is no database migration.
+
+### Tests and release checks
+
+The first storage test reused a worker after a cancellation test had aborted it. Moving the new cases into a separate test with a fresh worker and initializing the real schema in fake IndexedDB fixed the test setup. The worker rejected stale destinations, repeated saves and multiple selected chats. The successful case retained the favorite flag, creation time and source file history.
+
+The optimized beta build, TypeScript and 66 automated tests passed. The Chrome regression suite covered offline use, ordinary imports, search, media, bookmarks, merging, backup and restore. The sampled accessibility checks reported no violations. [The new browser test](tests/empty-conversation-browser.mjs) used a fresh profile and synthetic data. After caching the staged app it went offline, created two levels of folders per platform, created a named conversation and imported WhatsApp TXT, Telegram ZIP, Messenger numbered JSON parts and Instagram ZIP. It checked the original ID, name, folder and single entry after reload. The test also covered cancellation after a mismatched export and changing a single selection. The viewport widths were 1280, 375, 360 and 320 CSS pixels respectively. Physical phones remain untested.
+
+The first two deployment attempts timed out at file selection. Cloudflare showed an empty upload form and a disabled deploy button after both attempts.
+
+After reopening the upload form, Cloudflare accepted all 91 static files including the headers configuration and confirmed deployment to the existing unlisted beta. A fresh Chrome profile loaded the live build and repeated all four offline imports with the same identity and folder checks. All four passed. Route, security header and indexing checks passed, including the workspace redirects and the expected missing sitemap. Existing installations may need all PastChats tabs and app windows closed before the updated service worker takes over. Clearing site data would risk deleting the local archive.
