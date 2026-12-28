@@ -21,7 +21,9 @@ PastChats bundles Tailwind, Lucide and local Fontsource assets. IBM Plex Sans, I
 
 ## Offline and deployment
 
-The post-build script generates a versioned service worker from a fixed allowlist of application assets and the exported workspace HTML. It never caches arbitrary requests or user files. It is scoped to `/app/`. Installation happens after a successful online visit. Updates wait for existing clients to close. Public pages are outside this offline scope.
+The post-build script generates a versioned service worker from a fixed allowlist of application assets and the exported workspace HTML. It never caches arbitrary requests or user files. The existing `/app/` registration owns the cache. A second registration of the same script at `/app` only redirects exact navigation requests for the slashless path. The main worker handles `/app/index.html` the same way. The `Service-Worker-Allowed: /app` header permits the shorter scope without authorizing root control. If a static host omits the header, bookmark `/app/`. Public pages remain network-only.
+
+The sidebar checks the controlling worker via a message channel. The worker compares its version's asset URLs against cache keys and replies with one boolean. This checks presence, not file contents or the safety of stored chats. The page rechecks on controller, visibility, page and connection changes. A missing response times out. Updates wait for existing clients to close. A waiting worker triggers a notice without forcing a reload during imports. The first upgrade from an older build without this UI still requires closing all workspace windows. See [changing site addresses](domain-migration.md) before moving hosts.
 
 The post-build step removes hydration scripts and their preloads on the eight static publication routes. Keep these routes server-rendered with normal anchors. Revisit that transformation before introducing interactive components or changing the Next.js export format. The workspace retains its client runtime.
 

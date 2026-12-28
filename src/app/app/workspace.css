@@ -39,7 +39,12 @@
   & .tree-row button[aria-expanded] { width:20px }
   & button.tree-row { padding-left:6px }
   & .tree-row.selected { background:var(--active); color:var(--blue); font-weight:500 }
-  & .rail-footer { border-top:1px solid var(--line); font-size:11px; color:var(--muted); padding:10px }
+  & .expand[data-update=true] { position:relative }
+  & .expand[data-update=true]::after { content:""; position:absolute; top:3px; right:3px; width:7px; height:7px; border-radius:50%; background:var(--blue) }
+  & .rail-footer strong { color:var(--blue) }
+  & .rail-footer { flex-shrink:0; border-top:1px solid var(--line); font-size:11px; color:var(--muted); padding:10px }
+  & .rail { overflow:auto }
+  & .rail > nav { min-height:84px }
   & .theme { display:flex; align-items:center; gap:3px }
   & select option { color:var(--ink); background:var(--surface) }
   & .intro { padding-bottom:20px; border-bottom:1px solid var(--line) }

@@ -60,7 +60,24 @@ try {
   }));
   await page.goto(origin+"/app/#legacy");
   await page.locator('main [title="Saved entry"]').waitFor();
-  await page.waitForFunction(()=>navigator.serviceWorker.controller);
+  await page.locator('[data-offline="ready"]').waitFor();
+  await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration("/app"))?.active?.state==="activated");
+  assert.equal(await page.evaluate(async()=> (await navigator.serviceWorker.ready).scope), origin+"/app/");
+  // Simulate eviction of one shell asset. Restore it before testing updates.
+  await page.evaluate(async()=>{
+    const c=await caches.open("pastchats-shell-old");
+    window.icon=await c.match("/app/icon-192.png");
+    await c.delete("/app/icon-192.png");
+    dispatchEvent(new Event("pageshow"));
+  });
+  await page.locator('[data-offline="unavailable"]').waitFor();
+  await page.evaluate(async()=>{
+    const c=await caches.open("pastchats-shell-old");
+    await c.put("/app/icon-192.png",window.icon);
+    delete window.icon;
+    dispatchEvent(new Event("pageshow"));
+  });
+  await page.locator('[data-offline="ready"]').waitFor();
   assert.equal(await page.evaluate(()=>new Promise(resolve=>{
     const r=indexedDB.open("PastChatsDB");
     r.onsuccess=()=>{resolve(r.result.version);r.result.close();};
@@ -78,28 +95,63 @@ try {
     const result=new Promise(resolve=>{
       reg.addEventListener("updatefound",()=>{
         const sw=reg.installing;
-        sw.addEventListener("statechange",()=>{
+        const observe=()=>{
           if(["installed","redundant"].includes(sw.state)) resolve(sw.state);
-        });
+        };
+        sw.addEventListener("statechange",observe);
+        observe();
       },{once:true});
     });
     await reg.update();
-    return Promise.race([result,new Promise(r=>setTimeout(()=>r("timeout"),15000))]);
+    return Promise.race([result,new Promise(r=>setTimeout(()=>r(JSON.stringify({
+      active:reg.active?.state,installing:reg.installing?.state,waiting:reg.waiting?.state
+    })),15000))]);
   });
   assert.equal(await update(),"redundant");
+  await page.waitForFunction(async()=>!(await navigator.serviceWorker.ready).installing);
   assert.ok((await page.evaluate(()=>caches.keys())).includes("pastchats-shell-old"));
+  await page.locator('[data-offline="ready"]').waitFor();
+  assert.equal(await page.locator(".rail-footer strong").count(),0);
   revision="current";
   assert.equal(await update(),"installed");
   assert.ok(await page.evaluate(async()=>!!(await navigator.serviceWorker.ready).waiting));
+  await page.locator(".rail-footer strong").waitFor();
+  assert.match(await page.locator(".rail-footer").innerText(),/Update ready.*close all PastChats/s);
+  await page.setViewportSize({width:320,height:568});
+  await page.locator('.expand[data-update="true"]').click();
+  await page.locator(".rail-footer strong").waitFor();
+  if (process.env.LAUNCH_SHOTS) await page.screenshot({path:".cache/launch-update.png"});
+  await page.setViewportSize({width:568,height:300});
+  assert.ok(await page.locator(".rail > nav").evaluate(nav=>nav.clientHeight>=84));
+  await page.locator(".rail-footer strong").scrollIntoViewIfNeeded();
+  assert.ok(await page.locator(".rail").evaluate(rail=>rail.scrollWidth<=rail.clientWidth));
+  await page.locator('[title="Close sidebar"]').click();
+  assert.equal(page.url(),chat);
   await page.close();
   const fresh=await context.newPage();
-  await fresh.goto(chat);
+  // Observe activation outside the workspace scope. Reopening a controlled
+  // tab immediately can keep the old version alive on a slow device.
+  await fresh.goto(origin+"/");
   await fresh.waitForFunction(async()=>{
     const names=await caches.keys();
-    return names.length===1 && /^pastchats-shell-[a-f0-9]+$/.test(names[0]);
+    const reg=await navigator.serviceWorker.getRegistration("/app/");
+    return !reg.waiting && reg.active?.state==="activated" &&
+      names.length===1 && /^pastchats-shell-[a-f0-9]+$/.test(names[0]);
   });
   await context.setOffline(true);
+  await fresh.goto(chat);
+  await fresh.locator('[data-offline="ready"]').waitFor();
   await fresh.reload();
+  await fresh.locator('[data-offline="ready"]').waitFor();
+  assert.equal(await fresh.locator(".rail-footer strong").count(),0);
+  for (const path of ["/app","/app/index.html","/app/"]) {
+    const cold=await context.newPage();
+    await cold.goto(origin+path+"#legacy");
+    await cold.locator('main [title="Saved entry"]').waitFor();
+    assert.equal(cold.url(),origin+"/app/#legacy");
+    await cold.close();
+  }
+  console.log("Offline aliases preserved fragments, cache loss detected and update notice cleared");
   await fresh.locator(".chat-scroll article").first().waitFor();
   assert.match(await fresh.locator(".chat-scroll").innerText(),/നമസ്കാരം/);
   console.log("Failed update retained active cache, valid update waited for tab close, refreshed offline with data");

@@ -20,7 +20,7 @@ export function rules(policy,staging=false) {
       "X-Content-Type-Options":"nosniff","X-Frame-Options":"DENY","Referrer-Policy":"no-referrer",
       "Permissions-Policy":"camera=(), microphone=(), geolocation=()"},
     "/app":page, "/app/":page, "/app/index.html":page,
-    "/app/sw.js":{"Content-Security-Policy":"default-src 'self'; connect-src 'self'","Cache-Control":"no-cache"},
+    "/app/sw.js":{"Service-Worker-Allowed":"/app","Content-Security-Policy":"default-src 'self'; connect-src 'self'","Cache-Control":"no-cache"},
     "/app/import-worker.js":worker, "/app/search-worker.js":worker, "/app/backup-worker.js":worker,
     "/app/manifest.webmanifest":{"Content-Type":"application/manifest+json","Cache-Control":"no-cache"},
     "/_next/static/*":{"Cache-Control":"public, max-age=31536000, immutable"}

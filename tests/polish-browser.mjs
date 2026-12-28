@@ -85,7 +85,8 @@ try {
   await size(320,568);
   await p.emulateMedia({colorScheme:"dark"});
   await sidebar();
-  await el(".rail-footer").getByText("Offline").waitFor();
+  await el(".rail-footer").getByText("Offline",{exact:true}).waitFor();
+  await el('.rail-footer [data-offline="ready"]').waitFor();
   assert.equal(await el(".rail-footer a").count(),0);
   await back(".mobile-open",root);
   await tap('header [title="Bookmarks"]');

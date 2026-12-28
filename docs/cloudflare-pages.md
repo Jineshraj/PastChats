@@ -1,5 +1,7 @@
 # Cloudflare Pages setup
 
+Before changing hostnames, follow the [library migration checklist](domain-migration.md). Keep the original workspace reachable. Check that `/app/sw.js` sends `Service-Worker-Allowed: /app` and test offline navigation to the slashless alias as well as `/app/`.
+
 This repository prepares a static site. No Cloudflare project, DNS record, deployment token or public release was created during Milestone 6. A preview URL can also be public. Wait for approval before connecting a repository that could start automatic builds, uploading files or changing DNS.
 
 ## Unlisted public beta · current hosting choice

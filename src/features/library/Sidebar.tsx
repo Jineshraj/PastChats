@@ -8,6 +8,7 @@ import { useOnline } from "./ExportHelp";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
+  offline: ReturnType<typeof import("./useOfflineStatus").useOfflineStatus>;
   backup:()=>void;
   find: (mode:"bookmarks"|"search")=>void;
   bookmarkCount: number;
@@ -24,7 +25,7 @@ type Props = {
   changeTheme: (theme: Theme) => void;
 };
 
-export function Sidebar({ items, info, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
+export function Sidebar({ offline, items, info, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
   const connected=useOnline();
   useEffect(() => {
@@ -81,8 +82,14 @@ export function Sidebar({ items, info, active, ancestors, recent, width, theme, 
       {byParent.get("root")?.map(i => row(i))}
     </nav>
     <button className="tree-row mx-2 mb-1" onClick={backup}><HardDrive/>Backup &amp; storage</button>
-    <div className="rail-footer flex items-center gap-2">
-      <Lock/>Local storage
+    <div className="rail-footer flex flex-wrap items-center gap-2">
+      {offline.update && <p role="status" className="w-full"><strong>Update ready.</strong> Finish your work, close all PastChats tabs and app windows, then reopen.</p>}
+      <Lock/>
+      <div role="status" className="flex-1" data-offline={offline.status}>
+        Local storage
+        <div>{offline.status === "ready" ? "Ready offline at /app/" :
+          offline.status === "checking" ? "Checking offline access…" : "Offline access unavailable. Reopen online to retry."}</div>
+      </div>
       {connected ? <a href="/" title="PastChats home" className="ml-auto" target="_blank" rel="noreferrer"><Home/></a>
         : <span role="status" title="Home needs internet" className="ml-auto">Offline</span>}
       <label className="theme" title="Appearance">

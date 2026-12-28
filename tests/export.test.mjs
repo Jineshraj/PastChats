@@ -81,7 +81,7 @@ test("Pages protects the workspace, limits bootstrap scripts and ships installab
   }
   for(const name of ["import","backup","search"])
     assert.ok(headers.includes("/app/"+name+"-worker.js\n  Content-Security-Policy: default-src 'none'; connect-src 'none'"));
-  assert.match(headers,/\/app\/sw.js\n.*connect-src 'self'\n  Cache-Control: no-cache/);
+  assert.match(headers,/\/app\/sw\.js\n  Service-Worker-Allowed: \/app\n.*connect-src 'self'\n  Cache-Control: no-cache/);
   const manifest=JSON.parse(await readFile("out/app/manifest.webmanifest","utf8"));
   for(const key of ["scope","start_url","id"]) assert.equal(manifest[key],"/app/");
   assert.equal(manifest.display,"standalone");

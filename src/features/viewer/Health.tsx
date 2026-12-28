@@ -28,14 +28,14 @@ export function Health({summary:s,imports,local}:{summary:ImportSummary;local:bo
           <dt>Missing attachments</dt><dd>{r.counts.missing}</dd>
           <dt>Ambiguous references</dt><dd>{r.counts.ambiguous}</dd>
           <dt>Corrupt ZIP entries</dt><dd>{r.counts.corrupt}</dd>
-          <dt>Unsupported previews</dt><dd>{r.counts.unsupported}</dd>
+          <dt>Flagged previews</dt><dd>{r.counts.unsupported}</dd>
           <dt>Unlinked files</dt><dd>{r.unlinked}</dd>
           <dt>Attachment data</dt><dd>{bytes(r.storedBytes)}</dd>
           {r.storageDelta !== undefined && <><dt>Storage change (estimated)</dt><dd>{bytes(r.storageDelta)}</dd></>}
           {r.elapsed !== undefined && <><dt>Import time</dt><dd>{(r.elapsed/1000).toFixed(2)} s</dd></>}
         </>}
       </dl>
-      <p>{r ? "Preview support updates when a file is opened. Keep the original export as a backup." : "This earlier import has no attachment index. Reimport the original file to build galleries."}</p>
+      <p>{r ? "Flags reflect the saved archive. Playback depends on this device. Keep the original export as a backup." : "This earlier import has no attachment index. Reimport the original file to build galleries."}</p>
       {s.warnings.map(w=><p key={w}>{w}</p>)}
       {!!imports?.length && <details className="mt-3">
         <summary>Import history · {imports.length}</summary>

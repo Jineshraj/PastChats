@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, Download, Expand, FileText, LoaderCircle, TriangleAlert, X } from "lucide-react";
-import { basename, bytes, type Asset } from "@/core/archive";
-import { originalFile, recordPlaybackFailure } from "@/db/library";
+import { assetFor, basename, bytes, checkHeader, type Asset } from "@/core/archive";
+import { originalFile } from "@/db/library";
 
 type Props = { id:string; asset:Asset };
 
@@ -19,7 +19,7 @@ async function thumbnail(blob: Blob) {
   } finally { image.close(); }
 }
 
-function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; failed:()=>void }) {
+function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; failed:(blocked?:boolean)=>void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [url,setUrl] = useState("");
   const [text,setText] = useState<string>();
@@ -38,6 +38,15 @@ function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; faile
     async function load() {
       const file = await originalFile(id,asset.index);
       if (!active) return;
+      // Old versions saved decoder errors as "unsupported". The same flag
+      // covers unsafe headers, so a retry must pass the import checks again.
+      if (asset.state === "unsupported") {
+        const expected = assetFor(asset.name,asset.index,file.size);
+        const header = new Uint8Array(await file.slice(0,512).arrayBuffer());
+        if (!active) return;
+        if (file.size !== asset.size || expected.mime !== asset.mime || expected.kind !== asset.kind ||
+            checkHeader(expected,header) !== "available") return failed(true);
+      }
       if (asset.kind === "document") {
         const snippet = await file.slice(0, 32768).text();
         if (active) setText(snippet + (file.size > 32768 ? "\n… Preview limited to 32 KiB" : ""));
@@ -58,14 +67,14 @@ function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; faile
       setUrl("");
       setText(undefined);
     };
-  }, [visible,id,asset.kind,asset.index,asset.mime,full,image,failed]);
+  }, [visible,id,asset.kind,asset.index,asset.mime,asset.name,asset.size,asset.state,full,image,failed]);
 
   return <div className={"local-preview " + asset.kind} ref={ref}>
     {text !== undefined ? <pre dir="auto">{text}</pre> : !url ?
       (image && !full ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin"/> : <span>Loading…</span>) :
-      image ? <img loading="lazy" decoding="async" src={url} alt={basename(asset.name)} onError={failed}/> :
-      asset.kind === "video" ? <video controls playsInline preload="metadata" src={url} onError={failed}/> :
-      <audio controls preload="metadata" src={url} onError={failed}/>}
+      image ? <img loading="lazy" decoding="async" src={url} alt={basename(asset.name)} onError={() => failed()}/> :
+      asset.kind === "video" ? <video controls playsInline preload="metadata" src={url} onError={() => failed()}/> :
+      <audio controls preload="metadata" src={url} onError={() => failed()}/>}
   </div>;
 }
 
@@ -77,15 +86,13 @@ function LinkRow({ name }: { name:string }) {
 }
 
 export function Attachment({id,asset}:Props) {
-  const [failed,setFailed] = useState(false);
+  const [preview,setPreview] = useState<"initial" | "failed" | "retry" | "blocked">("initial");
   const [downloadError,setDownloadError] = useState(false);
   const [full,setFull] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
-  const unsupported = useCallback(() => {
-    setFailed(true);
-    recordPlaybackFailure(id,asset.index).catch(() => {});
-  },[id,asset.index]);
-  const state = failed ? "unsupported" : asset.state;
+  const unsupported = useCallback((blocked = false) => setPreview(blocked ? "blocked" : "failed"),[]);
+  const failed = preview === "failed" || preview === "blocked";
+  const state = failed ? "unsupported" : preview === "retry" ? "available" : asset.state;
   const downloadable = state === "available" || state === "unsupported";
   if (asset.kind === "link") return <LinkRow name={asset.name}/>;
   const name = basename(asset.name);
@@ -103,6 +110,12 @@ export function Attachment({id,asset}:Props) {
   }
   const label = { missing:"Missing attachment", ambiguous:"Ambiguous filename", corrupt:"Corrupt ZIP entry",
     unsupported:"Preview unsupported", available:"" }[state];
+  const canRetry = preview === "failed" || (preview === "initial" && asset.state === "unsupported" &&
+    asset.size > 0 && asset.mime !== "application/octet-stream" && asset.kind !== "document");
+  const warning = label && <div className="file-warning">
+    <TriangleAlert/><span role="status">{preview === "failed" ? "Preview failed" : label}</span>
+    {canRetry && <button className="btn" onClick={() => setPreview("retry")}>Retry preview</button>}
+  </div>;
   const save = downloadable && <button title="Download original" aria-label={"Download " + name} onClick={download}><Download/></button>;
   const expand = () => { setFull(true); modal.current?.showModal(); };
   return <div className="attachment">
@@ -116,14 +129,14 @@ export function Attachment({id,asset}:Props) {
       </div>
       {state === "available" && <button title="Full screen" onClick={expand}><Expand/></button>}{save}
     </div>
-    {label && <div className="file-warning"><TriangleAlert/>{label}</div>}
+    {!full && warning}
     {downloadError && <div role="alert">File unavailable</div>}
     <dialog ref={modal} aria-label={name} className="media-modal" onClose={()=>setFull(false)}>
       {full && <>
         <div className="attachment-meta"><bdi className="grow">{name}</bdi>{save}
           <button title="Close viewer" onClick={()=>modal.current?.close()}><X/></button>
         </div>
-        {failed ? <span>Preview unsupported</span> : <LocalPreview id={id} asset={asset} full failed={unsupported}/>}
+        {failed ? warning : <LocalPreview id={id} asset={asset} full failed={unsupported}/>}
       </>}
     </dialog>
   </div>;

@@ -135,6 +135,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
               }}/>
             </label>
           </div>
+          <p>Chats stay in this browser profile at this site address. Before changing sites, back up your library here and restore it at the new address.</p>
           <p>Backups include parent folders, original messages, saved files, bookmarks and import history. Choose a .pastchats.zip file to review before restoring.</p>
           <p>Up to 2 GiB and 32,768 entries per backup, including metadata. For larger libraries, save individual chats. Large downloads may need extra memory and disk space.</p>
         </section>

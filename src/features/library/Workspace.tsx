@@ -13,6 +13,7 @@ import { Finder, type FinderMode, type Marks, type Target } from "../search/Find
 import { useSearchWorker } from "../search/useSearch";
 import { Sidebar, type Theme } from "./Sidebar";
 import { ExportHelp } from "./ExportHelp";
+import { useOfflineStatus } from "./useOfflineStatus";
 import { useOverlayBack } from "./useOverlayBack";
 import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Import } from "lucide-react";
@@ -26,6 +27,7 @@ const initial = { theme: "system" as Theme, width: 264, collapsed: false };
 const clamp = (width: number) => Math.min(420, Math.max(224, width));
 
 export default function Workspace() {
+  const offline = useOfflineStatus();
   const [items, setItems] = useState<Item[]>();
   const info=useMemo(()=>libraryInfo(items ?? []),[items]);
   const [active, setActive] = useState("root");
@@ -118,16 +120,6 @@ export default function Workspace() {
       })),
       error: () => setError("Cannot open your library. Allow browser storage and reload this page."),
     });
-    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/app/sw.js",{updateViaCache:"none"}).then(registration => {
-        const installing = registration.installing;
-        installing?.addEventListener("statechange", () => {
-          if (installing.state === "redundant" && !registration.active) {
-            setError("Offline setup failed. Reload while connected to try again.");
-          }
-        });
-      }).catch(() => setError("Offline mode is unavailable in this browser."));
-    }
     return () => {
       sub.unsubscribe();
       scheme.removeEventListener("change", syncTheme);
@@ -233,7 +225,7 @@ export default function Workspace() {
   return <div className={`workspace ${theme} ${mobile ? "mobile-open" : ""} ${prefs.collapsed ? "collapsed" : ""}`}
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
     {mobile && <button className="shade md:hidden" aria-label="Dismiss sidebar" onClick={() => setMobile(false)}/>}
-    <Sidebar items={items} info={info} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
+    <Sidebar offline={offline} items={items} info={info} active={current?.id || "root"} ancestors={ancestors} recent={recent} width={prefs.width}
       theme={prefs.theme} navigate={navigate} changeTheme={theme => update({ theme })}
       importChat={()=>openImport(false,conversation?.summary ? undefined : conversation)} backup={()=>openBackup()}
       find={find} bookmarkCount={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}
@@ -249,7 +241,7 @@ export default function Workspace() {
       onPointerUp={() => update({ width: prefs.width })} onDoubleClick={() => update({ width: 264 })}/>
     <main className="grow min-w-0 flex flex-col" inert={mobile}>
       <header className="bar">
-        <button ref={expandButton} title="Open sidebar" className="expand" aria-expanded={mobile} onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
+        <button ref={expandButton} title="Open sidebar" aria-label={offline.update ? "Open sidebar, update ready" : undefined} className="expand" data-update={offline.update} aria-expanded={mobile} onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
         <nav className="crumbs" ref={crumbs} aria-label="Breadcrumb">
           {!!path.length && <button className="mobile-parent" title={conversation?.summary ? "Back" : "Back to "+(path.at(-2)?.name ?? "My Archives")}
             onClick={()=>{if (!leaveReader()) navigate(path.at(-2)?.id ?? "root");}}><ChevronLeft/></button>}

@@ -43,7 +43,10 @@
   & .attachment-meta { display:flex; align-items:center; font-size:12px; gap:5px; padding:6px 8px }
   & .attachment-meta bdi { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:500 }
   & .attachment-meta small { font:10px var(--mono); color:var(--muted) }
-  & .file-warning { display:flex; align-items:center; gap:6px; padding:0 9px 8px; color:var(--secondary); font-size:11px }
+  & .file-warning .btn { min-height:44px; font-size:12px }
+  & .media-modal .file-warning { margin:auto; color:white; justify-content:center }
+  & .media-modal .file-warning .btn { color:var(--ink); background:var(--surface) }
+  & .file-warning { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:0 9px 8px; color:var(--secondary); font-size:11px }
   & .file-warning svg { color:#be862d }
   & dialog.media-modal[open] { display:flex; flex-direction:column; width:100vw; height:100dvh; max-width:none; max-height:none; margin:0; border:0; border-radius:0; color:white; background:#121211; padding:10px }
   & .media-modal .attachment-meta { color:white; font-size:14px }

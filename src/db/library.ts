@@ -113,7 +113,7 @@ export function applyAction(action: Action) {
 
 export async function loadMessages(id: string, start: number, end: number) {
   const rows = await messageRange(id, start, end);
-  // A decoder can reject an attachment after import. Refresh the metadata for
+  // Older imports and recovered files may have different saved states. Refresh
   // this page only, so reopening the chat agrees with the gallery and Health.
   const previews = rows.flatMap(row => row.attachments ?? []);
   if (previews.length) {
@@ -179,18 +179,6 @@ export async function originalFile(id: string, index: number) {
   return file.blob;
 }
 
-export async function recordPlaybackFailure(id: string, index: number) {
-  await db.transaction("rw", db.conversations, db.assets, async () => {
-    const asset = await db.assets.get([id,index]);
-    const chat = await db.conversations.get(id);
-    const counts = chat?.summary?.report?.counts;
-    if (asset?.state !== "available" || !counts || !chat) return;
-    counts.available--;
-    counts.unsupported++;
-    await db.assets.update([id,index], { state:"unsupported" });
-    await db.conversations.put(chat);
-  });
-}
 
 const fileAssets = (inv:Inventory)=>inv.assets.filter(a=>a.kind!=="link" && a.state!=="missing" && a.state!=="ambiguous");
 const chatAssets = (id:string)=>db.assets.where(":id").between([id,0],[id,Infinity]).toArray();

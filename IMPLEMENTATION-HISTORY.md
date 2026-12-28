@@ -1588,3 +1588,47 @@ The gallery position lasts for the current workspace session. A reload clears it
 Chrome touch emulation and a reduced viewport do not reproduce every physical keyboard, gesture or screen reader. Physical Android and iPhone checks remain outstanding. This phase did not change the hosting domain, update flow or playback retry behavior.
 
 Phase 6 was tested locally. No deployment, commit or push was performed.
+
+## Phase 7 launch readiness
+
+### Offline workspace and updates
+
+**Problem.** A bookmark ending in `/app` depended on a server redirect. With the network disabled, the browser could fail before reaching the cached `/app/` document. A connection indicator also could not tell someone whether a complete workspace was stored locally. New builds could be waiting for an old tab to close without any visible explanation.
+
+**Changes.** The main service worker retains the existing `/app/` scope and versioned, fixed asset list. The worker response allows a shorter `/app` scope. A second registration of the same script handles only the exact slashless navigation and sends it to the canonical workspace. It neither installs a second cache nor clears the first one. Direct navigation to `/app/index.html` also goes to `/app/`. Tests checked that a folder fragment survived these redirects. The homepage and public guides still need the network.
+
+The sidebar asks the controlling worker whether its current cache contains every expected application URL. The reply is one boolean. No conversation, filename, fragment, search term or library identifier is needed. The sidebar distinguishes cache readiness from the current network connection. It checks again on visibility, connection and controller changes. A missing asset, unavailable worker or timed-out check cannot produce a positive readiness result.
+
+A waiting worker now puts a small indicator on the collapsed sidebar control. The sidebar explains how to finish work and close all tabs and installed windows before reopening. There is no forced refresh during an import, backup or restore. Failed installations leave the working version active.
+
+A 320-pixel screenshot showed the first version of the update notice cramped between the lock and appearance controls. The notice now gets its own row. The library keeps at least 84 CSS pixels of navigation height, and a short sidebar can scroll to the remaining controls.
+
+### Playback failures and portable backups
+
+**Problem.** The previous viewer wrote a decoder error to the asset record and changed Health counts. Backups carried that flag to other browsers. A temporary playback failure could therefore disable a valid file on another device.
+
+**Changes.** Playback errors and retries now belong to the mounted preview. Inline, gallery and full-screen previews can retry. Closing and reopening a preview starts fresh. Download still uses the original local bytes. Health describes saved flags. Playback no longer writes to IndexedDB or changes a portable backup.
+
+Older archives can contain the same unsupported flag for both decoder errors and rejected file headers. Retrying eligible legacy media compares the original size, expected kind and MIME type and checks the first 512 bytes with the import validator before any preview URL is created. A failed header check leaves the original available for download and stops retries in that view. Missing, ambiguous and corrupt entries do not gain a preview. No historical record is rewritten, even after a successful retry.
+
+### Moving between site addresses
+
+A different hostname, scheme or port starts a different browser storage origin. An empty library on the new site could be mistaken for data loss. Backup & storage now explains the transfer. The [migration guide](docs/domain-migration.md) includes notice copy, full and scoped backup instructions, checks before restoring, duplicate-copy behavior and rollback steps. It calls for keeping the old address working during a transition. There is no automatic redirect to another site or automatic transfer.
+
+The [physical phone checklist](docs/physical-device-checklist.md) now covers all four platforms, tab and installed launches, update notices, media retry, share cancellation, keyboard behavior, memory pressure, offline aliases and migration. Running `node tests/phone-fixtures.mjs` created an isolated local set of synthetic TXT, ZIP and JSON inputs, including separate Messenger and Instagram multipart folders. These files are outside the deployment output.
+
+### Verification and issues found during testing
+
+- The local unlisted build and TypeScript checks succeeded. All 77 automated tests passed. The header test originally expected CSP as the first header on the worker. It now checks the additional scope header and still verifies CSP and cache policy. An older mobile test matched both the connection label and the new readiness line. It now requires the exact Offline label and checks readiness separately.
+- The [launch test](tests/launch-browser.mjs) imported synthetic ZIPs offline in Chrome touch emulation at 320 × 568 for WhatsApp, 375 × 568 for Telegram, 360 × 568 for Messenger and 390 × 568 for Instagram. Each case injected image errors into the gallery and full-screen viewer, retried, decoded the result and compared stored asset records, reports and message and file digests. The Instagram invalid audio sample remained downloadable without an audio player after revalidation.
+- A test profile reproduced an old unsupported flag on a valid photo. The test saved a four-platform library, opened a second loopback hostname with empty storage, restored offline, compared both libraries and retried the flagged photo after a reload. The new profile could decode the photo. The original library remained intact. The launch test reported no unexpected requests.
+- The [PWA test](tests/pwa-browser.mjs) exercised an older database, a deliberately missing cache entry, a broken update, a waiting update, a narrow sidebar and cold offline navigation through all three workspace paths. Early runs saw an update timeout and a stale waiting notice. The test now checks the installing worker's current state as well as subsequent events, waits for the failed installation to clear and observes activation from a page outside the workspace before reopening offline. Three consecutive Chrome runs passed. Chrome also installed, launched and removed the PWA in an isolated profile. Edge passed the worker update and offline tests.
+- Chrome 159, Edge 159 and Firefox 161 passed the local four-platform compatibility checks including an offline reload after stopping the server. The Chrome axe checks reported no violations on the audited screens. Existing browser suites passed for empty entries, nested folders, scoped imports and backups, merge and restore, search across 105,000 messages, bookmarks, reading positions, sharing, gallery navigation and mobile Back behavior.
+
+### Remaining limitations
+
+Offline readiness is a point-in-time check of cached application files. It cannot guarantee future availability or protect chat storage against eviction. If a host ignores the worker scope header, use `/app/`. An older build cannot show the new update notice until it has been replaced. Playback still depends on browser codecs. A legacy flag may need another retry after reopening. No media is transcoded.
+
+No physical Android phone or iPhone was available. Native file pickers, sharing, downloads, screen readers, real keyboard layouts, installed storage behavior and memory pressure remain pending on both devices. Browser emulation and isolated desktop installation do not satisfy these checks. The migration rehearsal used local addresses. No live hostname or indexing change was made.
+
+Phase 7 was tested locally. No deployment, commit or push was performed.

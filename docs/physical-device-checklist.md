@@ -15,7 +15,7 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 
 - [ ] Use the **stable beta URL** supplied directly by the project owner. Confirm it opens without sign-in. Keep the address out of public feedback. Use the same hostname for both builds in an update test. A deployment-specific URL opens a different browser storage origin.
 - [ ] Use a disposable browser profile or a test phone without personal library data. Use synthetic files only. Keep the device passcode, privacy settings and existing data intact. Stop if a test would overwrite a real backup or clear personal site data.
-- [ ] Transfer copies of `android.txt`, `ios.txt`, `ambiguous.txt`, `malformed.txt`, `invalid.txt`, `Android.zip` and `Family.zip` from [the synthetic fixtures](../tests/fixtures/). Keep ZIPs intact. Do not open the HTML sample in a separate application.
+- [ ] From the repository root run `node tests/phone-fixtures.mjs` with dependencies installed. Transfer the resulting local `.cache/phone-fixtures-…` folder with [synthetic inputs](../tests/fixtures/) for all four platforms. Keep the two sets of numbered JSON files in separate folders. Keep ZIPs intact. Do not open the HTML sample in a separate application.
 - [ ] Record the initial library count and free space. Choose a local file destination and check cloud sync settings. Do not use a personal messaging thread to try sharing.
 
 ## Device-specific checks
@@ -42,7 +42,14 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 - [ ] Try an ordinary chat ZIP in Restore. Expect an error and no new records. Cancel a valid restore before completion. Confirm the prior library is still intact after reopening. If the save already completed, record the outcome.
 - [ ] Reimport a transcript into its existing chat. Check overlap counts, the default to keep repeats and the opt-in skip option. Check that a cancelled merge leaves the old conversation unchanged.
 
-- [ ] In the Messenger test build, use synthetic numbered JSON files from one thread. Confirm the mobile file picker allows multiple files, or try a single ZIP. Check UTC dates, original and repaired text, reactions and participant names.
+## Telegram
+
+- [ ] Import `result.json`. Check seven messages in Notes, a formatted Malayalam greeting, a reply and a missing file. In a new folder select only Notes in `Telegram.zip`. Check that the image and local note are available, the embedded link is searchable, and Skip me is absent.
+- [ ] Open the synthetic voice note in Audio. The incomplete stream should fail on playback. Retry, download the original, check Health, close and reopen. Confirm the failure did not increase the stored flag count.
+
+## Messenger
+
+- [ ] Select both numbered JSON files from the Messenger folder. Confirm the mobile file picker allows multiple files, or try a single ZIP. Check UTC dates, original and repaired text, reactions and participant names.
 - [ ] Choose two Messenger conversations from a synthetic ZIP. Leave a third unchecked. Check that only the chosen chats and referenced files appear. Reopen offline, then verify bookmarks and reactions on restore in a disposable profile.
 
 ## Instagram
@@ -52,13 +59,24 @@ Run the complete checklist separately on Android Chrome and iPhone Safari. Repea
 
 ## Offline, resource pressure and updates
 
-- [ ] After a successful online load, close the tab and enable airplane mode with Wi-Fi off. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Public guides need connectivity.
+- [ ] Open the sidebar and wait for **Ready offline at /app/**. Close the tab and enable airplane mode with Wi-Fi off. Test bookmarks for `/app`, `/app/` and `/app/index.html` and confirm all reach `/app/`. Check the **Offline** connection label and in-app export help. Reopen the workspace from history and separately from the installed icon. Verify search, bookmarks, local TXT import, backup and restore. Public guides need connectivity.
 - [ ] Start with small synthetic inputs. If there is adequate space, try the optional 64 MiB [large fixture](zip-import.md) generated on a computer. Time preview, confirmation, backup and restore separately. Record memory warnings, tab reloads, browser crashes and storage change. Never fill a personal phone or assume the desktop 1 GiB ceiling is a safe target.
 - [ ] Cancel a larger save during extraction. Repeat with the app backgrounded or the screen locked. On return, expect the previous state or one complete committed conversation. Look for empty placeholders, duplicate additions and missing original files.
-- [ ] Reconnect. With a second approved beta build available, retain an old tab, then close all tabs and installed windows and relaunch on the same origin. Confirm the new build is served and the old library, search results and bookmarks survive. Repeat offline.
+- [ ] Reconnect. With a second approved beta build available, retain an old tab with a synthetic preview open. Revisit `/app/` in a second tab. On a build with the new indicator, check the sidebar dot and **Update ready** instructions without losing the preview. Finish or cancel the import, then close all tabs and installed windows and relaunch on the same origin. Confirm the new build is served and the old library, search results and bookmarks survive. Repeat offline.
 - [ ] With permitted device inspection tools, inspect application requests for unexpected destinations or message and search content. Distinguish Access authentication, site asset loads and intentional guide visits. Do not attach cookies, access tokens, raw network captures or real chat screenshots to feedback.
 - [ ] Restore previous connectivity and accessibility settings. Remove only temporary test data and synthetic downloads from the disposable environment.
 
-## Reporting
+## Transfer and reporting
+
+- [ ] If two approved test addresses are available, rehearse the [site address change](domain-migration.md) with the synthetic four-platform library. Verify downloads, restore, original library access and offline relaunch on the new address. Record whether the Home Screen shares the browser's storage.
+
+| Launch check | Android tab | Android installed | iPhone tab | iPhone installed |
+| --- | --- | --- | --- | --- |
+| File selection, imports, search and galleries | Pending | Pending | Pending | Pending |
+| Keyboard, gestures and screen reader | Pending | Pending | Pending | Pending |
+| Share cancellation and fallback | Pending | Pending | Pending | Pending |
+| Backup download, restore and playback retry | Pending | Pending | Pending | Pending |
+| Offline restart, waiting update and storage pressure | Pending | Pending | Pending | Pending |
+| Library transfer between addresses | Pending | Pending | Pending | Pending |
 
 Record the device, build, tab or installed mode, fixture, exact steps, expected and actual result, reproduction rate and any workaround. A reproducible data loss, content disclosure, inaccessible workspace, broken restore or persistent crash blocks broader beta distribution. Retain a known-good test backup for diagnosis. Both physical runs are pending.
