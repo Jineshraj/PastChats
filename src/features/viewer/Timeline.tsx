@@ -12,6 +12,7 @@ import { Selection, type MessageActions } from "./Selection";
 import { Actions } from "../Actions";
 import { useInitialPlace, useReadingPosition } from "./useReadingPosition";
 import type { Conversation } from "@/core/library";
+import { messageCount } from "@/core/libraryInfo";
 import type { ImportSummary, SavedMessage } from "@/core/import";
 import { displayDate } from "@/core/parsers/whatsapp";
 import { FileText, Image as ImageIcon, Link2, Mic } from "lucide-react";
@@ -93,8 +94,8 @@ function MessageRow({ row, platform, body, perspective, color, marked, selected,
 }
 
 function shareable(row:SavedMessage,platform:Conversation["platform"]):Selected {
-  const {sequence,sender,originalTimestamp,text}=row;
-  return {sequence,sender,originalTimestamp,text:platform==="whatsapp" && row.attachments ? whatsappCaption(text) : text};
+  const {sequence,sender,originalTimestamp,timestamp,text}=row;
+  return {sequence,sender,originalTimestamp,timestamp,platform,text:platform==="whatsapp" && row.attachments ? whatsappCaption(text) : text};
 }
 
 export default function Timeline({ conversation, summary, ...tools }: { conversation: Conversation; summary: ImportSummary } & Tools) {
@@ -218,7 +219,7 @@ function Messages({ conversation, summary, marks, target, jump, selected, toggle
   return <>
     <div className={"chat-tools flex items-center gap-2"+(focus?" reading":"")}>
       {focus ? <bdi className="reading-name truncate">{conversation.name}</bdi> : <>
-      <span className="chat-count">{summary.count.toLocaleString()} {summary.count===1?"message":"messages"}</span>
+      <span className="chat-count">{messageCount(summary.count)}</span>
       <button title="Jump to date" onClick={jump}><CalendarDays/><span>Jump to date</span></button>
       <ReadingSettings id={id} perspective={perspective} participants={summary.participants} size={size} resize={resize}/>
       </>}
@@ -253,7 +254,7 @@ function Messages({ conversation, summary, marks, target, jump, selected, toggle
     </div>
     <div className="chat-status flex items-center gap-2">
       <button title="First message" onClick={() => virtual.scrollToIndex(0)}><ArrowUpToLine/>First</button>
-      <span className="mx-auto"><span className="md:hidden">{summary.count.toLocaleString()} messages · </span>Read-only</span>
+      <span className="mx-auto"><span className="md:hidden">{messageCount(summary.count)} · </span>Read-only</span>
       <button title="Last message" onClick={() => virtual.scrollToIndex(summary.count-1, { align:"end" })}><ArrowDownToLine/>Last</button>
     </div>
   </>;

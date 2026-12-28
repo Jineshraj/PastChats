@@ -1,10 +1,30 @@
 import type { Message } from "./parsers/whatsapp.ts";
+import type { Platform } from "./platforms.ts";
+import { localStamp } from "./time.ts";
 
-export type Selected = Pick<Message,"sequence"|"text"|"sender"|"originalTimestamp">;
+export type Selected = Pick<Message,"sequence"|"text"|"sender"|"originalTimestamp"|"timestamp"> & { platform:Platform };
+
+// WhatsApp and Telegram calendar fields are stored as UTC components to
+// preserve the exported wall clock. Only label a zone when one is known.
+const wallTime=new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"medium",timeZone:"UTC"});
+const minutes=new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"});
+function shareTime({timestamp,platform,originalTimestamp}:Selected) {
+  if (timestamp===null || !Number.isFinite(timestamp) || Math.abs(timestamp)>8.64e15) return "";
+  if (platform==="instagram") return localStamp(timestamp);
+  if (platform==="whatsapp") return (timestamp%60000 ? wallTime : minutes).format(timestamp);
+  const stamp=wallTime.format(timestamp);
+  if (platform==="messenger") return stamp+" UTC";
+  // Telegram may fall back to Unix seconds even when a malformed date
+  // survives in the original field. Trust a suffix only for a matching clock.
+  if (!originalTimestamp.startsWith(new Date(timestamp).toISOString().slice(0,19))) return stamp+" UTC";
+  const zone=originalTimestamp.slice(19,29).match(/^(?:\.\d{1,3})?(Z|[+-]\d\d:\d\d)$/)?.[1];
+  return zone ? stamp+" UTC"+(zone==="Z"?"":zone) : stamp;
+}
 
 export function selectedText(messages: Iterable<Selected>, names:boolean, times:boolean) {
   return Array.from(messages).sort((a,b)=>a.sequence-b.sequence).map(m=>{
-    const time = times && m.originalTimestamp ? "["+m.originalTimestamp+"] " : "";
+    const stamp = times && shareTime(m);
+    const time = stamp ? "["+stamp+"] " : "";
     const author = names && m.sender ? m.sender+": " : "";
     return time+author+m.text;
   }).join("\n\n");

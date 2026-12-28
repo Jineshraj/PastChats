@@ -132,7 +132,7 @@ try {
   await el(".share-dialog input").first().check();
   await el(".share-dialog input").last().check();
   const preview = await el(".share-dialog textarea").inputValue();
-  assert.ok(preview.startsWith("[23/09/2025, 14:20] മീര: Synthetic message 1"));
+  assert.ok(preview.startsWith("[23 Sept 2025, 14:20] മീര: Synthetic message 1"));
   await page.evaluate(()=>Object.defineProperty(navigator,"share",{value:undefined,configurable:true}));
   await click(".share-dialog .primary");
   await page.getByText("Sharing unavailable. Copied to clipboard.",{exact:true}).last().waitFor();

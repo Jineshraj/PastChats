@@ -60,7 +60,16 @@
   & .notice p { color:inherit }
   & .notice svg { margin-top:2px }
   & .preview { flex-wrap:wrap; margin-top:8px }
-  & .preview a { color:var(--blue); text-decoration:underline }
+  & .preview button, & .export-help a { color:var(--blue); text-decoration:underline }
+  & .preview button { min-height:44px }
+  & dialog.export-help { width:min(540px,94vw); padding:0; max-height:90dvh }
+  & .export-help[open] { display:flex; flex-direction:column; overflow:hidden }
+  & .export-help header { padding:6px 12px 6px 18px; border-bottom:1px solid var(--line) }
+  & .export-help h2 { font-size:16px; font-weight:500 }
+  & .export-help .guide-body { padding:12px 18px 20px; overflow:auto; overscroll-behavior:contain; font-size:14px; line-height:1.55 }
+  & .export-help .guide-body select { margin:0; font-size:16px; min-height:44px }
+  & .export-help ol { list-style:decimal; padding-left:20px }
+  & .export-help :is(p,li,.guide-body h2) { margin-top:12px }
   & .empty-chat { text-align:center; padding:90px 0 }
   & .empty-chat > svg { width:28px; height:28px; color:var(--blue); margin:0 auto 12px }
   & dialog { margin:auto; width:min(420px,92vw); background:var(--surface); color:var(--ink); border:1px solid var(--line); padding:20px; border-radius:10px; box-shadow:0 12px 44px #0002 }

@@ -81,11 +81,29 @@ test("attachment markers are excluded and blank shares never touch the clipboard
   assert.deepEqual(sent,[]);
 });
 
+test("shared times follow each reader's clock without changing source data",()=>{
+  const row={sequence:0,text:"Hello",sender:null,timestamp:1743948000000,platform:"telegram",originalTimestamp:"1743948000"};
+  const preview=overrides=>selectedText([{...row,...overrides}],false,true);
+  assert.equal(selectedText([row],false,true),"[6 Apr 2025, 14:00:00 UTC] Hello");
+  assert.equal(row.originalTimestamp,"1743948000");
+  assert.equal(preview({originalTimestamp:"2025-04-06T14:00:00"}),"[6 Apr 2025, 14:00:00] Hello");
+  assert.equal(preview({originalTimestamp:"2025-04-06T14:00:00+02:00"}),"[6 Apr 2025, 14:00:00 UTC+02:00] Hello");
+  assert.equal(preview({originalTimestamp:"2025-04-06T14:00:00.550Z"}),"[6 Apr 2025, 14:00:00 UTC] Hello");
+  assert.equal(preview({originalTimestamp:"bad date +04:00"}),"[6 Apr 2025, 14:00:00 UTC] Hello");
+  assert.equal(preview({platform:"messenger",originalTimestamp:"2025-04-06T14:00:00.000Z"}),"[6 Apr 2025, 14:00:00 UTC] Hello");
+  assert.equal(preview({timestamp:null}),"Hello");
+  assert.equal(preview({timestamp:NaN}),"Hello");
+  assert.equal(preview({timestamp:0}),"[1 Jan 1970, 00:00:00 UTC] Hello");
+});
+
 test("share is text only, preserves order, handles fallback and respects cancellation",async ()=>{
-  const rows = [{text:"hello\n🌻",sender:"A",originalTimestamp:"01",sequence:5},{text:"മീര",sender:"B",originalTimestamp:"00",sequence:1}];
+  const rows = [
+    {text:"hello\n🌻",sender:"A",platform:"whatsapp",timestamp:Date.UTC(2026,0,31,12,30,1),originalTimestamp:"31/01/2026, 12:30:01 PM",sequence:5},
+    {text:"മീര",sender:"B",platform:"whatsapp",timestamp:Date.UTC(2026,0,31,12,30),originalTimestamp:"31/01/2026, 12:30 PM",sequence:1}
+  ];
   assert.equal(selectedText(rows,false,false),"മീര\n\nhello\n🌻");
-  assert.equal(selectedText(rows,true,true),"[00] B: മീര\n\n[01] A: hello\n🌻");
-  assert.equal(selectedText(rows,false,true),"[00] മീര\n\n[01] hello\n🌻");
+  assert.equal(selectedText(rows,true,true),"[31 Jan 2026, 12:30] B: മീര\n\n[31 Jan 2026, 12:30:01] A: hello\n🌻");
+  assert.equal(selectedText(rows,false,true),"[31 Jan 2026, 12:30] മീര\n\n[31 Jan 2026, 12:30:01] hello\n🌻");
   const text = selectedText(rows,true,false);
   const copied = [];
   const device = {clipboard:{writeText:t=>copied.push(t)}};

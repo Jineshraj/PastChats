@@ -130,18 +130,19 @@
   .workspace .import-footer .destination { flex:1 1 0 }
   .workspace .import-footer p[role=status] { order:-1 }
 }
-@media(max-width:480px) {
+@container (max-width:480px) {
   .workspace .viewer-nav nav button { font-size:11px; padding-inline:5px }
   .workspace .health-button[title] { gap:3px; font-size:11px; margin:0; padding-inline:3px }
+}
+@media(max-width:480px) {
   .workspace .share-dialog[open] { padding:15px }
 }
-@media(max-width:344px) {
+@container (max-width:344px) {
   .workspace .health-button svg { display:none }
 }
 
 /* In short windows share rows instead of stacking every toolbar above the reader. */
 @media (max-height:500px) {
-  .workspace main { container-type:inline-size }
   .workspace .chat-view:has(.chat-scroll) { overflow:auto }
   .workspace .chat-scroll { min-height:min(36dvh,140px) }
   @media (min-width:540px) and (max-width:767px) {

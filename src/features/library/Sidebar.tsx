@@ -4,6 +4,7 @@ import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Import, L
 import { type Conversation, type Item } from "@/core/library";
 import type { LibraryInfo } from "@/core/libraryInfo";
 import { platforms } from "@/core/platforms";
+import { useOnline } from "./ExportHelp";
 
 export type Theme = "light" | "dark" | "system";
 type Props = {
@@ -25,6 +26,7 @@ type Props = {
 
 export function Sidebar({ items, info, active, ancestors, recent, width, theme, close, navigate, changeTheme, importChat, find, bookmarkCount, backup }: Props) {
   const [expanded, setExpanded] = useState<string[]>(["root"]);
+  const connected=useOnline();
   useEffect(() => {
     setExpanded(open => [...new Set([...open, "root", ...ancestors])]);
   }, [ancestors]);
@@ -81,7 +83,8 @@ export function Sidebar({ items, info, active, ancestors, recent, width, theme, 
     <button className="tree-row mx-2 mb-1" onClick={backup}><HardDrive/>Backup &amp; storage</button>
     <div className="rail-footer flex items-center gap-2">
       <Lock/>Local storage
-      <a href="/" title="PastChats home" className="ml-auto"><Home/></a>
+      {connected ? <a href="/" title="PastChats home" className="ml-auto" target="_blank" rel="noreferrer"><Home/></a>
+        : <span role="status" title="Home needs internet" className="ml-auto">Offline</span>}
       <label className="theme" title="Appearance">
         {theme === "system" ? <Monitor/> : theme === "dark" ? <Moon/> : <Sun/>}
         <select aria-label="Appearance" value={theme} onChange={e => changeTheme(e.target.value as Theme)}>

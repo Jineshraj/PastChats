@@ -44,7 +44,11 @@ async function save() {
   await el(".chat-scroll article").first().waitFor();
 }
 const backup=()=>page.locator("aside").getByText("Backup & storage").click();
-const close=()=>click('.backup-dialog [title="Close"]');
+async function close() {
+  await click('.backup-dialog [title="Close"]');
+  // Let the overlay finish its same-page Back before starting a reload.
+  await page.waitForFunction(()=>!document.querySelector(".backup-dialog[open]") && !history.state?.pastChatsOverlay);
+}
 const payload={name:"Earlier.txt",mimeType:"text/plain",buffer:Buffer.from("31/01/2026, 12:30 PM - Alex: photo.jpg (file attached)\n")};
 
 

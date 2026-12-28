@@ -49,8 +49,10 @@ async function test() {
     if(url.origin!==origin || req.method()!=="GET" || url.search || (engine!=="firefox" && req.postData())) issues.push("Unexpected request "+url.pathname);
   });
   if(mode==="audit") {
-    for(const path of ["/","/guides/","/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/","/messenger/","/instagram/","/guides/instagram/"]) {
+    for(const path of ["/","/guides/","/whatsapp/","/guides/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/","/messenger/","/instagram/","/guides/instagram/"]) {
       const response=await page.goto(origin+path);
+      if (/^\/guides\/.+\/$/.test(path)) assert.match(await page.$eval("article",e=>e.innerText),/Import chat in My Archives or Import here/);
+      if (/^\/(whatsapp|telegram|messenger|instagram)\/$/.test(path)) assert.match(await page.$eval("body",e=>e.innerText),/Choose Import here/);
       if (staging) assert.match(response.headers()["x-robots-tag"],/noindex/);
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
       await page.waitForFunction(()=>performance.getEntriesByName("first-contentful-paint").length>0,{timeout:2500}).catch(()=>{});
@@ -132,7 +134,16 @@ async function test() {
     console.log("Installability",JSON.stringify(errors));
     if(errors.installabilityErrors.length) issues.push("installability");
   }
-  if(mode==="audit") await audit("workspace");
+  if(mode==="audit") {
+    await audit("workspace");
+    await page.setViewport({width:320,height:568});
+    await click(".preview button");
+    await page.waitForSelector(".export-help[open]");
+    await audit("mobile export guide");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".export-help[open]",{hidden:true});
+    await page.setViewport({width:1280,height:740});
+  }
   async function load(name) {
     await click(".rail-actions button");
     await (await page.$('input[type="file"]')).uploadFile(resolve("tests/fixtures/"+name));

@@ -12,6 +12,7 @@ import { Bookmark, Search } from "lucide-react";
 import { Finder, type FinderMode, type Marks, type Target } from "../search/Finder";
 import { useSearchWorker } from "../search/useSearch";
 import { Sidebar, type Theme } from "./Sidebar";
+import { ExportHelp } from "./ExportHelp";
 import { useOverlayBack } from "./useOverlayBack";
 import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Import } from "lucide-react";
@@ -294,9 +295,7 @@ export default function Workspace() {
             <LockKeyhole/><p>Anyone using this profile can read your chats. Browser storage can be erased. Keep a separate copy. Backups are unencrypted.</p>
           </div>
           <button className="btn mt-3 compact-action" onClick={()=>openBackup()}><HardDrive/>Backup &amp; storage</button>
-          <p className="preview flex items-center gap-2">
-            <a href={current?"/guides/"+current.platform+"/":"/guides/"}>{current?platforms[current.platform]+" export guide":"How to export your chats"}</a>
-          </p>
+          <ExportHelp platform={current?.platform}/>
         </div>
       </div>}
     </main>

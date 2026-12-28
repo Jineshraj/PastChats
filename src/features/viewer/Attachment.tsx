@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, Download, Expand, FileText, TriangleAlert, X } from "lucide-react";
+import { Copy, Download, Expand, FileText, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { basename, bytes, type Asset } from "@/core/archive";
 import { originalFile, recordPlaybackFailure } from "@/db/library";
 
@@ -61,7 +61,8 @@ function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; faile
   }, [visible,id,asset.kind,asset.index,asset.mime,full,image,failed]);
 
   return <div className={"local-preview " + asset.kind} ref={ref}>
-    {text !== undefined ? <pre dir="auto">{text}</pre> : !url ? <span>Loading…</span> :
+    {text !== undefined ? <pre dir="auto">{text}</pre> : !url ?
+      (image && !full ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin"/> : <span>Loading…</span>) :
       image ? <img loading="lazy" decoding="async" src={url} alt={basename(asset.name)} onError={failed}/> :
       asset.kind === "video" ? <video controls playsInline preload="metadata" src={url} onError={failed}/> :
       <audio controls preload="metadata" src={url} onError={failed}/>}

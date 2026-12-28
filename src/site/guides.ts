@@ -6,6 +6,8 @@ export function generateStaticParams() {
 
 export type Route = { params: Promise<{ platform: Platform }> };
 
+const importStep="In PastChats, choose Import chat in My Archives or Import here inside a platform or folder.";
+
 export const guides = {
   whatsapp: {
     format: "TXT / ZIP",
@@ -16,7 +18,7 @@ export const guides = {
       "Open the conversation in WhatsApp. On Android, open the three-dot menu, choose More, then Export chat. On iPhone, tap the contact or group name and choose Export Chat.",
       "Choose whether to include media. For a smaller transcript, choose Without media. Including media can limit how far back the export goes.",
       "Choose a local folder in the share sheet if available. Keep the original text file or ZIP intact.",
-      "In PastChats, choose Import chat. Select the TXT or ZIP, review the date order and participants, then choose a folder. Only include files from this conversation in the ZIP.",
+      importStep+" Select the TXT or ZIP, review the date order and participants, then choose a folder. Only include files from this conversation in the ZIP.",
       "Check the first and last dates. Some messages, including view-once content, may be absent. A text export cannot restore the conversation inside WhatsApp.",
     ],
     source: "https://faq.whatsapp.com/1180414079177245/",
@@ -30,7 +32,7 @@ export const guides = {
       "In Telegram Desktop, open the chat menu and select Export chat history. For multiple chats, go to Settings, then Advanced, then Export Telegram data.",
       "Choose the chat categories, date range and media you need. Leave unrelated account data unchecked. Choose Machine-readable JSON, start the export and follow any confirmation prompts.",
       "Find result.json in the export folder. To include media, compress the folder into a standard ZIP with result.json alongside the original subfolders. Include only one result.json.",
-      "Open Import chat in PastChats. Choose result.json or the ZIP. For multiple chats, select conversations and choose Preview. Check the destination and any missing files before importing. Reimporting creates new copies.",
+      importStep+" Choose result.json or the ZIP. For multiple chats, select conversations and choose Preview. Check the destination and any missing files before importing. Reimporting creates new copies.",
     ],
     source: "https://core.telegram.org/import-export",
   },
@@ -44,7 +46,7 @@ export const guides = {
       "Create an export for your Instagram profile. Choose to export to your device, select Messages and leave unrelated data unchecked.",
       "Choose JSON, the date range and media quality. Start the export and download it when ready.",
       "For a single chat, find messages → inbox inside your download, often under your_instagram_activity. Select message_1.json and all its numbered parts from the same folder together.",
-      "For media or multiple chats, choose one ZIP with the original conversation folders. In PastChats, choose Import chat, select Instagram if prompted, then check the conversations you want.",
+      "For media or multiple chats, choose one ZIP with the original conversation folders. "+importStep+" Select Instagram if prompted, then check the conversations you want.",
       "Review the local dates, text and missing files. Choose an Instagram folder and confirm. Reimporting creates new copies.",
     ],
     source: "https://www.facebook.com/help/instagram/181231772500920",
@@ -60,7 +62,7 @@ export const guides = {
       "Choose a date range, media quality and JSON format. Start the export. Download all available files when Meta confirms they are ready.",
       "For one thread, look under messages → inbox or archived_threads. Select message_1.json and any other numbered JSON files in that conversation together. Attachments require the ZIP.",
       "For several conversations, choose one ZIP containing the original thread folders and media. Avoid combining account exports. If the download spans ZIPs, prepare a standard ZIP containing just the complete thread folders you need.",
-      "In PastChats, choose Import chat and select Messenger if prompted. Select the conversations, check UTC dates, text encoding and missing files in Preview, then choose a Messenger folder. Reimporting creates new copies.",
+      importStep+" Select Messenger if prompted. Select the conversations, check UTC dates, text encoding and missing files in Preview, then choose a Messenger folder. Reimporting creates new copies.",
     ],
     source: "https://www.facebook.com/help/212802592074644",
   },

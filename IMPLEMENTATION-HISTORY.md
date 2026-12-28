@@ -1425,3 +1425,51 @@ The existing critical UX and library tests also passed, including selection acro
 ### Remaining limits
 
 A reused attachment opens its first reference. Older archives may take longer to locate a late message. Old Telegram exports without complete text-link metadata can make a link’s original position ambiguous. Synthetic audio exercises gallery navigation and unsupported playback handling. It does not establish codec compatibility on a phone. Physical Android and iPhone testing, native picker behavior and screen reader checks remain outstanding. This phase was tested locally and has not been deployed.
+
+## Phase 4 final polish
+
+### Sharing readable dates without rewriting the archive
+
+The share preview used the original timestamp string. It could show an ambiguous numeric date from WhatsApp, raw Unix seconds from Telegram or an ISO string from Messenger. The reader already had parsed times, including the date order confirmed at import. Parsing the original text again could reverse the day and month or move a timezone-free message to a different day.
+
+[Timeline](src/features/viewer/Timeline.tsx) now passes the parsed time and platform with each selected row. [Text selection](src/core/selection.ts) formats the date only when **Timestamp** is checked. Single and multiple selections use the same preview text, including when the native share sheet is unavailable and the user copies the preview. Plain copy and the default share preview keep timestamps off. Malformed entries without a usable parsed date keep their message text and get no invented date. No imported record, index, bookmark, backup or database version changed.
+
+| Platform | Clock used for sharing | Example from the offline browser test |
+| --- | --- | --- |
+| WhatsApp | The imported wall clock, with nonzero seconds retained and no guessed timezone | 31 Jan 2026, 12:30 |
+| Telegram | The exported calendar time and any supplied offset. Unix seconds use UTC. | 6 Apr 2025, 14:00:00 UTC |
+| Messenger | UTC, consistent with the reader | 5 May 2024, 23:00:00 UTC |
+| Instagram | The viewing device’s local time with its zone. The test used Asia/Kolkata. | 10 Mar 2024, 10:29:59 GMT+5:30 |
+
+A Telegram record can have both a damaged date string and valid Unix seconds. The parser can use the seconds while retaining the damaged string as source evidence. Before reusing an offset, the formatter checks that the original calendar fields match the parsed clock. Tests cover this fallback, a fractional ISO timestamp, explicit offsets, a zone-free date, Unix zero and unavailable dates.
+
+### Help that keeps the archive open
+
+An offline user could follow a guide link out of a working archive and land on a browser error. [Export help](src/features/library/ExportHelp.tsx) now opens in a native dialog inside the workspace. The current platform is selected when available. From My Archives it starts on WhatsApp and offers all four platforms. The body scrolls separately from the close button, including in a short landscape window. Back dismisses the dialog through the existing overlay history handling. Reopening starts at the top.
+
+The public pages and dialog render the same [guide instructions](src/site/GuideInstructions.tsx), including import limits, device memory risks, keeping originals, browser storage loss and unencrypted backups. The guide text travels with the cached workspace. No wider service worker scope, separate page cache, connection probe or new dependency was needed. When the browser reports offline, the sidebar shows **Offline** and the guide omits its web link. On reconnect, Home and the full web guide open in separate tabs so a failed connection leaves the archive available.
+
+### Labels and responsive layout
+
+- The empty bookmark view now points to the message’s three-dot menu and **Bookmark message**. The previous instruction referred to a button that only appears after bookmarking.
+- The reader and mobile footer use the library’s existing count formatter. The single-row fixture displays **1 message**. All four platform pages and guides distinguish **Import chat** in My Archives from **Import here** in a platform or folder.
+- A 420 px sidebar leaves only 348 px for the reader at a 768 px viewport. The old gallery breakpoints looked at the entire window. The tabs and Health control now adapt to the reader width. Wide readers retain their icons and labels.
+- The first tablet screenshots showed an additional problem. A media card sized against the whole window could extend past its message bubble. Inline attachments now use the available reader width on narrow layouts and are capped by the bubble. A screenshot immediately after returning from a gallery could also catch an image before the virtual list finished measuring it. The updated test waits for image decoding and checks the settled row bounds, the bubble width and horizontal overflow. The existing virtualizer remains unchanged.
+
+### Local verification
+
+[Phase 4 browser checks](tests/polish-browser.mjs) used a fresh Chrome profile and synthetic exports. The test waited for service worker control, switched offline and reloaded before opening help or importing. It exercised WhatsApp at 320 px, Telegram at 375 px, Messenger at 360 px and Instagram at 390 px. It also checked bookmarks and guide selection at 320 × 568, scrolling to the backup warning at 640 × 320, all five tabs and Health at 768 × 1024 with the widest sidebar, and toolbar fit through 1280 px. Reconnecting restored website links. Screenshots stayed under the ignored local cache.
+
+The first accessibility audit reported a label mismatch during thumbnail loading. An image button showed **Loading…** while its accessible name was **View** followed by the filename. [Attachment previews](src/features/viewer/Attachment.tsx) now show a decorative loading icon inside the named image or sticker button. Its animation respects the reduced-motion setting. The accessible name stays stable, and standalone previews retain their loading text. The audit still runs as soon as the gallery opens.
+
+The final local unlisted build, TypeScript check and all 72 automated tests passed. [Readiness checks](tests/readiness-browser.mjs) verified all four public guide and platform page labels, the noindex header, a 320 × 568 in-app guide dismissed with Escape, and offline workspace reload with the preview server stopped. The final sampled axe checks reported no violations, including the mobile gallery. Chrome reported no installability errors.
+
+The offline regression runs covered empty-conversation identity after reload, nested import destinations, duplicates, selection across tabs, reading controls and positions, gallery jumps, search, bookmarks, copying, share payloads and clipboard fallback. Four example queries over 105,000 messages took 163–447 ms in the final local search run. The PWA test retained a nested conversation through the v1 to v4 migration, retained the active cache after a failed update and applied a valid update once the old tab closed.
+
+The backup regression initially passed. During the final rerun Chrome aborted a reload immediately after a successful restore. The test clicked Close and called reload while the dialog’s temporary browser history entry could still be unwinding. [The backup test](tests/backup-browser.mjs) now waits for both dialog dismissal and removal of the overlay history marker before continuing. No backup or restore code changed. Three consecutive runs passed with an offline reload, matching restored messages, bookmark and media checks, rejection of a truncated ZIP and no unexpected requests.
+
+### Remaining limits
+
+The workspace must have successfully cached the updated build before offline use. Website availability follows the browser’s online indicator, which cannot establish that a particular site is reachable. The public homepage and external links still require connectivity. Actual clock labels can vary with the device’s timezone data. The test used Chrome touch emulation and synthetic archives. Physical Android and iPhone behavior, Safari, screen readers and real native sharing destinations still need device checks.
+
+Phase 4 was tested locally. No deployment, commit or push was performed.

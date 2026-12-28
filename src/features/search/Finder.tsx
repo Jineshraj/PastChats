@@ -101,7 +101,7 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
   const offset = Math.floor(current/size)*size;
   const status = invalid ? "End date must follow the start date." : !key ? "" :
     state?.error ? "Search failed. Close and reopen to retry." : !hits ? "Searching…" + (state?.progress ? " "+state.progress+"%" : "") :
-    !total ? saved && !marks.size ? "No bookmarks yet. Use the bookmark icon beside a message." : "No matching messages." :
+    !total ? saved && !marks.size ? "No bookmarks yet. Open a message’s three-dot menu and choose Bookmark message." : "No matching messages." :
     total.toLocaleString() + (total===1 ? " message" : " messages");
 
   useEffect(()=>{

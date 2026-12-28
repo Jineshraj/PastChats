@@ -24,6 +24,6 @@ export default async function PlatformPage({ params }: Route) {
     <p>{guide.description} {guide.compatibility}</p>
     <a className="btn primary" href={`/guides/${platform}/`}>How to export {name} chats <ArrowRight size={16}/></a>
     <h2>Organize your library</h2>
-    <p>Create folders and name conversations in the <a href={`/app/#${platform}`}>{name} folder</a>. {platform === "whatsapp" ? "Choose Import chat to preview your TXT or ZIP export. Keep the original files as a backup." : platform==="telegram" ? "Choose Import chat and select result.json or a ZIP containing it. Review the selected chats before saving." : "Choose Import chat. If asked, select the app that created the files. Check the conversations and attachments in Preview before saving."}</p>
+    <p>Create folders and name conversations in the <a href={`/app/#${platform}`}>{name} folder</a>. {platform === "whatsapp" ? "Choose Import here to preview your TXT or ZIP export. Keep the original files as a backup." : platform==="telegram" ? "Choose Import here and select result.json or a ZIP containing it. Review the selected chats before saving." : "Choose Import here. If asked, select the app that created the files. Check the conversations and attachments in Preview before saving."}</p>
   </article></Publication>;
 }

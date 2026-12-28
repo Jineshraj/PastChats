@@ -28,7 +28,7 @@
   & .link-row bdi { user-select:all }
   & .attachment { margin:5px 0; width:100%; min-width:0; color:var(--secondary); background:var(--canvas); border-radius:6px; border:1px solid var(--line) }
   & .gallery-card .attachment { border:0; margin:0; background:var(--surface) }
-  & .message-row .attachment { width:min(305px,54vw) }
+  & .message-row .attachment { width:min(305px,54vw); max-width:100% }
   & .message-row .attachment:has(.sticker) { width:min(190px,53vw) }
   & .attachment .image-open { display:flex; width:100%; justify-content:center; cursor:zoom-in }
   & .local-preview { width:100%; min-height:52px; display:grid; place-items:center; font-size:11px; color:var(--muted) }
@@ -51,12 +51,16 @@
 }
 @media(max-width:640px) {
   .workspace .gallery-scroll { padding:12px }
+}
+/* The library sidebar can leave a tablet with a phone-sized reader. */
+.workspace main { container-type:inline-size }
+@container (max-width:640px) {
+  .workspace .message-row article:has(.attachment) { max-width:96% }
+  .workspace .message-row .attachment { width:min(305px,73cqi) }
   .workspace .viewer-nav { padding:0 4px }
   .workspace .viewer-nav nav button { padding:12px 7px; gap:4px }
-  .workspace .message-row article:has(.attachment) { max-width:96% }
-  .workspace .message-row .attachment { width:min(305px,73vw) }
 }
-@media(max-width:480px) {
+@container (max-width:540px) {
   .workspace .viewer-nav nav button { padding:12px 6px }
   .workspace .viewer-nav nav button svg { display:none }
 }
