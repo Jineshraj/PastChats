@@ -54,6 +54,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   useEffect(()=>{
     const dialog=ref.current!;
     dialog.showModal();
+    if (items.every(item=>item.kind==="platform")) dialog.querySelector<HTMLInputElement>(".restore-pick input")?.focus();
     return ()=>{worker.current?.terminate(); dialog.close();};
   },[]);
   function finish(message="",error="") {

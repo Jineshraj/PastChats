@@ -204,7 +204,9 @@ try {
   await tap("header .find-open");
   await el(".find-query input").fill("Line one");
   await el(".find-result").nth(1).waitFor();
-  const labels=await el(".find-result small bdi").allTextContents();
+  const labels=await el(".find-result .result-origin bdi:first-child").allTextContents();
+  assert.ok(await el(".find-result .result-origin bdi:first-child").evaluateAll(names=>
+    names.every(n=>n.scrollWidth<=n.clientWidth+1 && n.scrollHeight<=n.clientHeight+1)));
   assert.deepEqual(labels.sort(),["Telegram / Weekend / Notes 🌻 · 1 of 2","Telegram / Weekend / Notes 🌻 · 2 of 2"]);
   await tap('.finder [title="Close"]');
   await tap(".file-row button.grow");

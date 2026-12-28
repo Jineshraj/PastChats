@@ -1,10 +1,25 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
-// One transient history entry covers the drawer or the current native dialog.
+// One transient entry covers dialogs, the drawer and temporary reader modes.
 // Reuse it when a sheet opens another dialog, and when a choice navigates away.
 const marked=()=>history.state?.pastChatsOverlay===true;
 
 export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, setActive:(id:string)=>void) {
+  const reader=useRef<(()=>void) | null>(null);
+  const refresh=useRef<(()=>void) | null>(null);
+  const registerBack=useCallback((leave:()=>void)=>{
+    reader.current=leave;
+    refresh.current?.();
+    return ()=>{
+      reader.current=null;
+      refresh.current?.();
+    };
+  },[]);
+  function leaveReader() {
+    if (!reader.current) return false;
+    reader.current();
+    return true;
+  }
   useEffect(()=>{
     if (!ready) return;
     const workspace=document.querySelector<HTMLElement>(".workspace")!;
@@ -14,7 +29,7 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
     let frame=0;
     function sync() {
       if (unwinding) return;
-      const open=!!dialog() || workspace.classList.contains("mobile-open");
+      const open=!!reader.current || !!dialog() || workspace.classList.contains("mobile-open");
       if (open && !marked()) history.pushState({...history.state,pastChatsOverlay:true},"");
       if (!open && marked() && overlay) {
         unwinding=true;
@@ -41,7 +56,8 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
         // Route Back through the same cancellation handlers as Escape. In-flight
         // imports and backups must wait for the worker before disappearing.
         if (d.dispatchEvent(new Event("cancel",{cancelable:true}))) d.close();
-      } else setMobile(false);
+      } else if (workspace.classList.contains("mobile-open")) setMobile(false);
+      else reader.current?.();
       schedule();
     }
     // A sheet closes during click capture, before React opens its successor.
@@ -52,8 +68,10 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
     const children=new MutationObserver(schedule);
     children.observe(workspace,{childList:true});
     children.observe(workspace.querySelector("main")!,{childList:true});
+    refresh.current=()=>reader.current ? sync() : schedule();
     window.addEventListener("popstate",back);
     return ()=>{
+      refresh.current=null;
       observer.disconnect();
       children.disconnect();
       cancelAnimationFrame(frame);
@@ -61,11 +79,12 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
     };
   },[ready,setMobile]);
 
-  return (id:string)=>{
+  function visitEntry(id:string) {
     if (location.hash!=="#"+id) {
       if (marked()) history.replaceState({...history.state,pastChatsOverlay:false},"","#"+id);
       else location.hash=id;
     }
     setActive(id);
-  };
+  }
+  return {visitEntry,registerBack,leaveReader};
 }

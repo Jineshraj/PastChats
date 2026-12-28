@@ -1,5 +1,22 @@
-import { PAGE, searchIndex, type Hits, type Response, type SearchRequest } from "@/core/search";
-import { searchPage } from "@/db/library";
+import { PAGE, fold, searchIndex, type Hits, type Response, type SearchRequest } from "@/core/search";
+import { db, searchPage } from "@/db/library";
+
+// Look up destinations using the existing gallery index. Transfer just the
+// first matching asset number per source message, never the files or URLs.
+async function linkMatches(id:string,query:string,token:number) {
+  const needle=fold(query);
+  const links=new Map<number,number>();
+  let start=0;
+  while (latest===token) {
+    const page=await db.assets.where("[conversationId+group+index]")
+      .between([id,"Links",start],[id,"Links",Infinity]).limit(PAGE).toArray();
+    for (const {sourceSequence:n,name,index} of page)
+      if (n!==undefined && !links.has(n) && fold(name).includes(needle)) links.set(n,index);
+    if (page.length<PAGE) break;
+    start=page.at(-1)!.index+1;
+  }
+  return links;
+}
 
 // Conversation IDs are immutable import IDs. Cache only complete pages and
 // bound both the number of short messages and the size of long transcripts.
@@ -36,7 +53,9 @@ self.onmessage = async ({ data }: MessageEvent<SearchRequest>) => {
   try {
     const total = chats.reduce((sum,c) => sum+c.count,0);
     let scanned = 0, last = performance.now();
-    for (const { id, count, saved, local } of chats) {
+    for (const { id, count, saved, local, telegramLinks } of chats) {
+      const links=telegramLinks && filters.query ? await linkMatches(id,filters.query,token) : undefined;
+      if (latest!==token) return;
       const matches: number[] = [];
       const marked = saved && new Set(saved);
       const pages = saved && new Set(saved.map(seq => Math.floor(seq/PAGE)));
@@ -47,7 +66,7 @@ self.onmessage = async ({ data }: MessageEvent<SearchRequest>) => {
         if (pages && !pages.has(start/PAGE)) continue;
         const page = await read(id,start,end);
         if (latest !== token) return;
-        for (const n of searchIndex(page,filters,marked,local)) {
+        for (const n of searchIndex(page,filters,marked,local,links)) {
           if (!jump) matches.push(n);
           else if (page.rows[n-start].time! < earliest) {
             earliest = page.rows[n-start].time!;
@@ -61,7 +80,7 @@ self.onmessage = async ({ data }: MessageEvent<SearchRequest>) => {
           last = performance.now();
         }
       }
-      if (matches.length) hits.push({ id, sequences:Uint32Array.from(matches) });
+      if (matches.length) hits.push({ id, sequences:Uint32Array.from(matches), links });
     }
     if (latest === token) send({ token,hits });
   } catch {

@@ -138,7 +138,7 @@ try {
   await close();
   await fresh();
   await page.setViewportSize({width:360,height:740});
-  await page.locator("main").getByText("Backup & storage").tap();
+  await page.locator("main").getByText("Restore backup",{exact:true}).tap();
   await el(".restore-pick input").setInputFiles({name:"truncated.pastchats.zip",mimeType:"application/zip",buffer:Buffer.from("broken")});
   await el(".backup-dialog [role=alert]").waitFor();
   assert.deepEqual(await snapshot(page),[]);

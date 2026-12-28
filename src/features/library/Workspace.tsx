@@ -18,6 +18,7 @@ import { EntryDialog, type Dialog } from "./EntryDialog";
 import { Import } from "lucide-react";
 import { ImportDialog } from "../import/ImportDialog";
 import Timeline from "../viewer/Timeline";
+import type { GalleryPositions } from "../viewer/Gallery";
 import { BackupDialog } from "../backup/BackupDialog";
 import { HardDrive } from "lucide-react";
 
@@ -35,7 +36,8 @@ export default function Workspace() {
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
-  const visitEntry=useOverlayBack(!!items,setMobile,setActive);
+  const [galleries]=useState<GalleryPositions>(()=>new Map());
+  const {visitEntry,registerBack,leaveReader}=useOverlayBack(!!items,setMobile,setActive);
   const expandButton=useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const crumbs = useRef<HTMLElement>(null);
@@ -140,6 +142,9 @@ export default function Workspace() {
   }
 
   useEffect(()=>{ if (items) removeOldPositions(new Set(items.map(i=>i.id))); },[items]);
+  useEffect(()=>{
+    for (const id of galleries.keys()) if (!info.byId.has(id)) galleries.delete(id);
+  },[galleries,info]);
   const current = items?.find(i => i.id === active);
   const path = useMemo(() => items ? pathTo(items, current) : [], [items, current]);
   const ancestors = useMemo(() => path.map(i => i.id), [path]);
@@ -223,6 +228,7 @@ export default function Workspace() {
     </section>;
   }
 
+  const emptyLibrary=!current && items.every(i=>i.kind==="platform");
   const theme = prefs.theme === "system" && darkSystem ? "dark" : prefs.theme;
   return <div className={`workspace ${theme} ${mobile ? "mobile-open" : ""} ${prefs.collapsed ? "collapsed" : ""}`}
     onKeyDown={e => { if (e.key === "Escape") setMobile(false); }}>
@@ -245,8 +251,8 @@ export default function Workspace() {
       <header className="bar">
         <button ref={expandButton} title="Open sidebar" className="expand" aria-expanded={mobile} onClick={() => matchMedia("(min-width: 768px)").matches ? update({ collapsed: false }) : setMobile(true)}><PanelLeftOpen/></button>
         <nav className="crumbs" ref={crumbs} aria-label="Breadcrumb">
-          {!!path.length && <button className="mobile-parent" title={"Back to "+(path.at(-2)?.name ?? "My Archives")}
-            onClick={()=>navigate(path.at(-2)?.id ?? "root")}><ChevronLeft/></button>}
+          {!!path.length && <button className="mobile-parent" title={conversation?.summary ? "Back" : "Back to "+(path.at(-2)?.name ?? "My Archives")}
+            onClick={()=>{if (!leaveReader()) navigate(path.at(-2)?.id ?? "root");}}><ChevronLeft/></button>}
           <button onClick={() => navigate("root")}>My Archives</button>
           {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
             <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi>
@@ -254,8 +260,9 @@ export default function Workspace() {
             </button>
           </span>)}
         </nav>
-        <button title="Search messages" className="find-open" onClick={()=>find("search",conversation && !conversation.summary ? "root" : current?.id)}>
-          <Search/><span>{conversation?.summary ? "Search chat" : current && !conversation ? "Search folder" : "Search"}</span>
+        <button title={conversation && !conversation.summary ? "No messages to search" : "Search messages"} className="find-open"
+          disabled={!!conversation && !conversation.summary} onClick={()=>find("search",current?.id)}>
+          <Search/><span>{conversation ? "Search chat" : current && !conversation ? "Search folder" : "Search"}</span>
         </button>
         <button className="compact-action" title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
         {current && actions(current)}
@@ -267,6 +274,7 @@ export default function Workspace() {
           setTarget(hit);
         }}/>}
       {conversation?.summary ? <Timeline key={conversation.id+":"+conversation.imports?.length} conversation={conversation} summary={conversation.summary}
+        registerBack={registerBack} galleries={galleries} closeFinder={closeFinder}
         marks={marks.get(conversation.id)} target={target} jump={()=>find("jump",conversation.id)}/> :
       <div className="grow overflow-auto p-5 sm:p-8" key={active}>
         <div className="max-w-4xl mx-auto">
@@ -288,14 +296,20 @@ export default function Workspace() {
             <MessageSquare/><h2>No messages yet</h2>
             <button className="btn primary mt-3" onClick={()=>openImport(false,conversation)}><Import/>Import chat</button>
           </div> : <>
+            {emptyLibrary && <div className="welcome-actions">
+              <button className="btn" onClick={()=>openBackup()}><HardDrive/>Restore backup</button>
+              <ExportHelp/>
+            </div>}
             {table(children, current ? "Contents" : "Platforms")}
             {!current && recent.length>0 && table(recent, "Recent archives")}
           </>}
           <div className="notice flex items-start gap-2">
             <LockKeyhole/><p>Anyone using this profile can read your chats. Browser storage can be erased. Keep a separate copy. Backups are unencrypted.</p>
           </div>
-          <button className="btn mt-3 compact-action" onClick={()=>openBackup()}><HardDrive/>Backup &amp; storage</button>
-          <ExportHelp platform={current?.platform}/>
+          {!emptyLibrary && <>
+            <button className="btn mt-3 compact-action" onClick={()=>openBackup()}><HardDrive/>Backup &amp; storage</button>
+            <ExportHelp platform={current?.platform}/>
+          </>}
         </div>
       </div>}
     </main>

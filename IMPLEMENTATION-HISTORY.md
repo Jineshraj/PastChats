@@ -1521,3 +1521,70 @@ The existing Chrome suites covered nested and empty conversations, mobile Back, 
 Name, date and overlap comparisons are hints. They cannot establish that two conversations belong together. The user still decides whether to merge. Unlinked files are reviewed as a group. Keep the source export in case a file is needed later. Exclusion does not remove files already in an older import or backup. Suggested filenames use the device clock to the second and can repeat. Browsers and operating systems may rename downloads. The checks used Chrome touch emulation. Physical Android and iPhone devices, Safari, screen readers and native file pickers still need hands-on checks.
 
 Phase 5 was tested locally. No deployment, commit or push was performed.
+
+## Phase 6 mobile navigation and search
+
+This change covers pre-launch review items 8–22. It keeps the library, viewer, import and search designs, the on-device storage model and the portable archive format. All checks used local builds and synthetic conversations.
+
+### Back navigation and selection
+
+The previous browser history handler accounted for a drawer or dialog. Focus mode, selected messages and gallery tabs were internal React state. Back could unmount the reader and discard the entire selection.
+
+- [The existing Back handler](src/features/library/useOverlayBack.ts) now registers an exit action for the current reader mode. Dialogs still receive their normal cancel event first, including cancellation during worker operations. Otherwise a drawer closes, an open gallery returns to Chat, Focus mode exits or the selection clears. Each Back handles one step. The mobile header arrow also leaves the current reader mode before navigating to the parent.
+- One temporary history entry is reused. The reader registers the next action as its state changes, so switching tabs does not create a stack of every tab visited. No query text, message content or participant names are put into browser history.
+- [The timeline](src/features/viewer/Timeline.tsx) keeps the selection while switching tabs. **Show in chat** now closes the previous search or bookmark results before setting a gallery target. Previously a new source message could appear alongside an unrelated search counter.
+- Once the requested row has loaded in the virtual list, focus moves to the target article without a second browser scroll. The article is programmatically focusable without adding a Tab stop to every message. Action menus focus their trigger before opening. Entry and search dialogs close during layout cleanup so the browser can return focus while the previous control is still available.
+
+### Gallery paging and position
+
+A 75-link example required scrolling all the way back to the top to change pages. [Gallery](src/features/viewer/Gallery.tsx) now displays the current page and adds the same Previous and Next actions below a multi-page grid. Page changes return to the heading. The existing 48-entry indexed reads and lazy previews stay in place.
+
+Each open workspace keeps a map by conversation and gallery tab. It stores the numeric page cursors and vertical offset when leaving a loaded page. Returning from a source message, another tab or the folder restores the page and offset. Deleted conversations are removed from the map. No media, object URLs or query strings are retained in it.
+
+### Search results, filters and formatting
+
+- [Finder](src/features/search/Finder.tsx) offers **Done** above the expanded filters and **Show results** below them. Once collapsed, a compact row shows the applied sender, message type and date bounds. Each can be removed separately without erasing the query. The bookmark toggle and scope selector remain independent. On short screens, the expanded controls and results share one scroll area. The search input and close control share a row when height is especially limited.
+- Empty conversations disable the local search button. The sidebar and keyboard shortcut still provide explicit access to global search.
+- Import samples, search results, message tooltips and text sharing use the same [timestamp formatter](src/core/selection.ts). WhatsApp keeps its exported wall clock. Telegram preserves calendar times and known offsets, with UTC for Unix fallback. Messenger uses UTC and Instagram uses the viewing device’s timezone. Original timestamp strings remain available in storage and backups.
+- Attachment-only results use readable labels for photos, stickers, videos, documents, audio and recognizable voice notes. WhatsApp markers no longer obscure the caption in filtered results. Searching for a marker itself still shows the matching text.
+- [Highlighting](src/features/search/Highlight.tsx) combines Unicode match ranges with the ordered Telegram formatting spans. Matching text can cross a style boundary without flattening the rest of the message. The same rendering handles result snippets and the full reader.
+- Telegram can store a link destination in the Links gallery while the message only contains its display text. The [search worker](src/workers/search.worker.ts) now checks the existing indexed Links group in bounded pages for Telegram text queries. It associates matches using the source message sequence, then applies the same sender, type, bookmark and date filters as a text match. The worker sends numeric asset references for destination matches. Visible results can read the matching URL locally and show it as highlighted text. No URL is opened, fetched or added to copied message text.
+
+### Mobile layout and empty states
+
+**Restore backup** and the in-app export guide now sit together above the platform list in a fresh library. Restore opens the existing Backup & storage dialog with the file chooser focused. The existing privacy warning and verification step remain. Once the library contains a custom folder or conversation, the usual backup and guide locations remain available.
+
+The short landscape layout gives the gallery tabs more of the shared toolbar and uses the existing icons and accessible names for reading controls. Long senders are limited to two lines in a message bubble. The complete name remains in the message actions sheet, including when bookmark and selection controls compete for space.
+
+### Problems found during verification
+
+1. The first accessibility regression stopped while trying to bookmark a message. The test used the third child of the menu. Placing a sender paragraph among the buttons had moved Share into that position. The action sheet now renders the sender as separate descriptive content above the list of actions. The existing button order and the bookmark regression were retained.
+2. The first filter screenshots were captured while the worker was still searching. Waiting for an actual result exposed a problem at 320 × 300. A long Malayalam name occupied enough lines to push part of the first result outside the dialog. Result headers now keep the timestamp on a separate line and shorten the sender visually. The conversation path can wrap so duplicate labels remain distinguishable. The library test selects the path independently from the sender and checks for clipping.
+3. The fresh-library backup test now starts from the visible **Restore backup** action. It still checks invalid input, preview before writing, restore, bookmark and media integrity, and offline reload. The new mobile test checks that the actual file input is focused.
+
+### Local verification
+
+The optimized static beta build and TypeScript check passed. All 77 automated tests passed with no skips. The new search test checks that Telegram link matches respect the other filters, work with nonzero page offsets and do not duplicate a visible text hit.
+
+[The Phase 6 browser test](tests/navigation-browser.mjs) ran offline after service worker activation and reload in a fresh Chrome touch profile. Each platform used a synthetic ZIP in an empty conversation. The test checked unavailable empty-chat search, import and result dates, focus after cancelling Rename, browser Back from Focus, gallery Back with selection retained, clearing the selection on the next Back, the mobile header arrow and removing an obsolete result counter after jumping from Media.
+
+| Platform | Portrait size in CSS pixels | Message area at 540 × 310 with search and selection |
+| --- | --- | --- |
+| WhatsApp | 320 × 568 | 126 px |
+| Telegram | 375 × 568 | 126 px |
+| Messenger | 360 × 568 | 126 px |
+| Instagram | 390 × 568 | 126 px |
+
+- The Telegram test checked bold Malayalam matches in both the search list and reader, a destination found behind formatted link text and a captionless voice message with a removable Audio filter.
+- The 75-link test used bottom pagination, jumped from page two to the correct message, recovered the scroll offset within three CSS pixels, reopened the conversation and recovered it again. It also checked menu Back before selection Back, the two-line sender limit and the full name in the action sheet.
+- With a Links filter and the long sender, the complete first result fit after **Show results** at 320 × 568, 568 × 320 and 320 × 300. There were 213, 44 and 25 CSS pixels respectively between the end of the first row and the dialog bottom. These measurements describe this fixture at the default text size.
+- The [search regression](tests/search-browser.mjs) measured 408, 189, 185 and 157 ms for four example searches over 105,000 messages in the final run. This is a local synthetic measurement. It does not measure a large Telegram link collection.
+- Existing suites covered folders, repeated imports, backup scope and filenames, merge safeguards, restoration and media integrity, bookmarks, gallery jumps, reading settings, text sharing, offline reloads, PWA migration and update handling. The final axe checks returned no violations on the audited screens. The navigation and search tests reported no unexpected requests.
+
+### Remaining limitations
+
+The gallery position lasts for the current workspace session. A reload clears it. Changes in width and delayed image sizing can change which item occupies a saved pixel offset. Explicitly opening another conversation still ends a selection. Embedded Telegram URL matching requires a saved source sequence. Older exports without this metadata still support visible text search and gallery browsing. Destination searches do additional local work proportional to the Telegram links in scope. Only the first matching destination is shown for a message when the visible body has no match. Audio labeling uses available file naming clues and otherwise says Audio.
+
+Chrome touch emulation and a reduced viewport do not reproduce every physical keyboard, gesture or screen reader. Physical Android and iPhone checks remain outstanding. This phase did not change the hosting domain, update flow or playback retry behavior.
+
+Phase 6 was tested locally. No deployment, commit or push was performed.

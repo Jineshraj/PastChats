@@ -27,6 +27,21 @@ test("Unicode substring matches map back to complete source graphemes",()=>{
   assert.deepEqual(highlights("abc",""),[]);
 });
 
+test("Telegram destinations respect message filters and don't duplicate text hits",()=>{
+  const rows=["Guide","guide.example","Other"].map((text,i)=>({
+    sequence:PAGE+i,sender:i===2?"Bo":"Ana",timestamp:Date.UTC(2026,1,14),text,type:"text",telegram:{hasLink:true}
+  }));
+  const page=buildPage(rows);
+  const links=new Map(rows.map((r,i)=>[r.sequence,i]));
+  const run=(filters,saved)=>searchIndex(page,{...emptyFilters,query:"guide.example",...filters},saved,false,links);
+  assert.deepEqual(run({kind:"link"}),[PAGE,PAGE+1,PAGE+2]);
+  assert.deepEqual(run({sender:"Ana"}),[PAGE,PAGE+1]);
+  assert.deepEqual(run({from:"2026-02-15"}),[]);
+  assert.deepEqual(run({kind:"audio"}),[]);
+  assert.deepEqual(run({},new Set([PAGE+2])),[PAGE+2]);
+  assert.deepEqual(find(page,{query:"guide.example"}),[PAGE+1]);
+});
+
 test("inclusive UTC calendar bounds, sender, bookmarks and system filters intersect", async ()=>{
   const {messages} = await parseWhatsApp(new Blob([await readFile("tests/fixtures/android.txt")]));
   const page = buildPage(messages);

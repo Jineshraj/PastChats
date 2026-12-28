@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
 import { deletionSnapshot, destinations, subtree, type Item } from "@/core/library";
 import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
@@ -25,7 +25,7 @@ export function EntryDialog({ dialog, items, info, close, done }: Props) {
     info.conflicts(dialog.type==="rename" ? dialog.item.parentId : parent,[name],item?.id)>0;
   const [count] = useState(() => item ? subtree(items, item.id).size : 0);
   const [reviewed] = useState(()=>dialog.type==="delete" ? deletionSnapshot(items,dialog.item.id) : undefined);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     dialog.showModal();
     dialog.querySelector("input")?.select();

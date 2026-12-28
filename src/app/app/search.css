@@ -19,12 +19,21 @@
   & .find-options [aria-pressed=true], & .find-options [aria-expanded=true] { background:var(--active); color:var(--blue) }
   & .find-filters { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 14px; font-size:12px; color:var(--secondary) }
   & .find-filters :is(input,select) { margin-top:3px; min-width:0; min-height:38px }
+  & .find-filters .btn { justify-content:center }
+  & .find-chips { display:flex; gap:6px; overflow:auto; scrollbar-width:thin }
+  & .find-chips button { min-height:34px; background:var(--active); color:var(--blue); padding:4px 9px; flex:none; max-width:85% }
+  & .find-chips svg { flex:none; width:13px }
+  & .link-match { display:block; overflow-wrap:anywhere; font-size:12px }
+  & .find-result .message-text { font-size:13px; white-space:normal }
   & .find-pages { color:var(--muted); font-size:12px }
   & .find-pages [role=status] { flex:1 }
   & .find-list { overflow:auto; overscroll-behavior:contain }
   & .find-result { padding:0 14px 0 8px; border-top:1px solid var(--line) }
   & .find-result > button:first-child { align-items:start; flex-direction:column; padding:10px 12px; flex:1; min-width:0 }
-  & .find-result small { color:var(--muted); font-size:11px }
+  & .find-result small { max-width:100%; color:var(--muted); font-size:11px }
+  & .result-origin { display:flex; align-items:baseline; gap:4px }
+  & .find-result .result-origin bdi { min-width:0 }
+  & .find-result .result-origin bdi:first-child { flex-shrink:0; max-width:74% }
   & .find-result bdi { max-width:100%; overflow-wrap:anywhere }
   & mark { background:#ffe295; color:#382306; border-radius:2px }
   & .message-info { gap:9px }
@@ -62,4 +71,24 @@
   .workspace .chat-tools select { max-width:25vw }
   .workspace .message-info { gap:5px }
   .workspace .share-dialog textarea { font-size:16px }
+}
+/* One scroll area keeps the filter actions and results reachable above a keyboard. */
+@media(max-width:767px), (max-height:540px) {
+  .workspace dialog.finder[open] { max-height:94dvh; overscroll-behavior:contain }
+  .workspace .finder .find-head { gap:7px }
+  .workspace dialog.finder[open]:has(.find-filters) { display:block; overflow:auto }
+  .workspace .finder:has(.find-filters) .find-head { overflow:visible; max-height:none }
+  .workspace .finder:has(.find-filters) .find-list { overflow:visible }
+  .workspace .finder .find-options { gap:5px }
+  .workspace .finder .find-options .btn { padding-inline:8px }
+  .workspace .find-filters label { min-width:0 }
+}
+@media(max-height:400px) {
+  .workspace dialog.finder[open] { display:block; overflow:auto }
+  .workspace .finder .find-list { overflow:visible }
+  .workspace .finder .find-head { padding:7px 12px; gap:5px; grid-template-columns:minmax(0,1fr) auto; max-height:none; overflow:visible }
+  .workspace .finder .find-head > :first-child { grid-area:1/2 }
+  .workspace .finder h2 { position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden }
+  .workspace .finder .find-query { grid-area:1/1 }
+  .workspace .finder :is(.find-filters,.find-pages,.find-chips,.find-options) { grid-column:1/-1 }
 }

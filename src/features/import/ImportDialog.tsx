@@ -1,4 +1,5 @@
-import { localDate, localStamp, localZone } from "@/core/time";
+import { messageStamp } from "@/core/selection";
+import { localDate, localZone } from "@/core/time";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, Import, LockKeyhole, Pencil, TriangleAlert, X } from "lucide-react";
 import type { Conversation, Item } from "@/core/library";
@@ -14,14 +15,14 @@ import { bytes, type Report } from "@/core/archive";
 type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
-function PreviewDetails({ preview: p, local, children }: { preview: Preview; local:boolean; children?:ReactNode }) {
+function PreviewDetails({ preview: p, platform, children }: { preview: Preview; platform:Platform; children?:ReactNode }) {
   const [limit,setLimit]=useState(100);
   return <div className="import-results grid gap-3">
     <div className="stats">
       <div><span>Messages</span><strong>{p.count.toLocaleString()}</strong></div>
       <div><span>Participants</span><strong>{p.participants.length}</strong></div>
       <div><span>Date range</span><strong>{p.start !== null && p.end !== null
-        ? (local?localDate:displayDate).formatRange(p.start, p.end) : "Unavailable"}</strong></div>
+        ? (platform==="instagram"?localDate:displayDate).formatRange(p.start, p.end) : "Unavailable"}</strong></div>
     </div>
     {p.warnings.length > 0 && <div className="import-warnings" role="status">
       {p.warnings.map(w => <p key={w}><TriangleAlert/>{w}</p>)}
@@ -36,7 +37,7 @@ function PreviewDetails({ preview: p, local, children }: { preview: Preview; loc
     </details>}
     {!!p.samples.length && <div className="samples">
       {p.samples.map((m,i) => <div key={i}>
-        <span>{m.timestamp === null ? "Unrecognized" : local?localStamp(m.timestamp):m.originalTimestamp}</span>
+        <span>{messageStamp({...m,platform}) || "Unrecognized"}</span>
         <p dir="auto"><strong>{m.sender || (m.timestamp === null ? "" : "System")} </strong>{m.text}</p>
       </div>)}
     </div>}
@@ -282,7 +283,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
             {mixed.filter(kind=>!pinnedChat || kind===pinnedChat.platform).map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto",mergeId,kind,parts)}>{platforms[kind]}</button>)}
           </div>
         </div>}
-        {preview && <PreviewDetails preview={preview} local={platform==="instagram"}>
+        {preview && <PreviewDetails preview={preview} platform={platform}>
           {platform==="whatsapp" && file && <details className="date-options" open={!!dateRequired}>
             <summary>{dateRequired?"Choose date order":"Date order · "+preview.order}</summary>
             <label><span className="sr-only">Date order</span><select disabled={saving} value={order} onChange={e=>read(file,e.target.value as DateChoice,target,format)}>

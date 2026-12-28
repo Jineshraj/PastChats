@@ -2,7 +2,7 @@ import { useId, useRef, useState, type ReactNode } from "react";
 import { Ellipsis, X } from "lucide-react";
 
 // A native dialog keeps keyboard focus and the popup outside clipped virtual rows.
-export function Actions({label,children,trigger}:{label:string;children:ReactNode;trigger?:ReactNode}) {
+export function Actions({label,children,trigger,detail}:{label:string;children:ReactNode;trigger?:ReactNode;detail?:ReactNode}) {
   const sheet=useRef<HTMLDialogElement>(null);
   const [open,setOpen]=useState(false);
   const id=useId();
@@ -11,6 +11,7 @@ export function Actions({label,children,trigger}:{label:string;children:ReactNod
       aria-label={label} title={label} onClick={event=>{
         const d=sheet.current!;
         const anchor=event.currentTarget.getBoundingClientRect();
+        event.currentTarget.focus({preventScroll:true});
         d.showModal();
         setOpen(true);
         const left=Math.max(8,Math.min(innerWidth-d.offsetWidth-8,anchor.right-d.offsetWidth));
@@ -26,6 +27,7 @@ export function Actions({label,children,trigger}:{label:string;children:ReactNod
           event.clientY<rect.top || event.clientY>rect.bottom)) d.close();
       }}>
       <div className="sheet-heading"><strong>{label}</strong><button aria-label="Close actions" onClick={()=>sheet.current?.close()}><X/></button></div>
+      {detail}
       <div className="sheet-items" onClickCapture={e=>{
         if ((e.target as Element).closest("button")) sheet.current?.close();
       }}>{children}</div>

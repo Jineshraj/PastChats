@@ -8,7 +8,7 @@ export type Selected = Pick<Message,"sequence"|"text"|"sender"|"originalTimestam
 // preserve the exported wall clock. Only label a zone when one is known.
 const wallTime=new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"medium",timeZone:"UTC"});
 const minutes=new Intl.DateTimeFormat("en-GB",{dateStyle:"medium",timeStyle:"short",timeZone:"UTC"});
-function shareTime({timestamp,platform,originalTimestamp}:Selected) {
+export function messageStamp({timestamp,platform,originalTimestamp}:Pick<Selected,"timestamp"|"platform"|"originalTimestamp">) {
   if (timestamp===null || !Number.isFinite(timestamp) || Math.abs(timestamp)>8.64e15) return "";
   if (platform==="instagram") return localStamp(timestamp);
   if (platform==="whatsapp") return (timestamp%60000 ? wallTime : minutes).format(timestamp);
@@ -23,7 +23,7 @@ function shareTime({timestamp,platform,originalTimestamp}:Selected) {
 
 export function selectedText(messages: Iterable<Selected>, names:boolean, times:boolean) {
   return Array.from(messages).sort((a,b)=>a.sequence-b.sequence).map(m=>{
-    const stamp = times && shareTime(m);
+    const stamp = times && messageStamp(m);
     const time = stamp ? "["+stamp+"] " : "";
     const author = names && m.sender ? m.sender+": " : "";
     return time+author+m.text;

@@ -11,11 +11,11 @@ export type Filters = {
 export const emptyFilters: Filters = { query:"", sender:"", from:"", to:"", kind:"" };
 export type SearchRequest = {
   token: number;
-  chats: { id: string; count: number; local?: boolean; saved?: number[] }[];
+  chats: { id: string; count: number; local?: boolean; telegramLinks?:boolean; saved?: number[] }[];
   filters: Filters;
   jump: boolean;
 };
-export type Hits = { id: string; sequences: Uint32Array };
+export type Hits = { id: string; sequences: Uint32Array; links?:Map<number,number> };
 export type Response = { token: number; hits?: Hits[]; error?: boolean; progress?: number };
 
 export const fold = (text: string) => text.normalize("NFC").toLowerCase();
@@ -64,7 +64,7 @@ export function unpackPage(start:number,packed:string) {
   return indexRows(rows.map(([text,time,sender,mask],i)=>({text,time,sender,mask,sequence:start+i})));
 }
 
-export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters, saved?: Set<number>, local=false) {
+export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters, saved?: Set<number>, local=false, links?:ReadonlyMap<number,number>) {
   const { query, sender, kind, from, to } = filters;
   const start = from ? midnight(from,local) : -Infinity;
   const end = to ? midnight(to,local,true) : Infinity;
@@ -72,6 +72,8 @@ export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters
   const hits: number[] = [];
   let blocks = -1;
   for (let i=2; i<needle.length && blocks; i++) blocks &= page.postings[bucket(needle,i)];
+  // A Telegram text link's destination may be absent from the visible body.
+  if (links?.size) blocks=-1;
   for (let base=0; blocks; blocks >>>= 1, base+=64) {
     if (!(blocks & 1)) continue;
     for (let i=base; i<Math.min(page.rows.length,base+64); i++) {
@@ -80,7 +82,7 @@ export function searchIndex(page: ReturnType<typeof buildPage>, filters: Filters
       if (kind && !(row.mask & bits[kind])) continue;
       if (sender && row.sender !== sender) continue;
       if ((from || to) && (row.time === null || row.time < start || row.time >= end)) continue;
-      if (!needle || row.text.includes(needle)) hits.push(row.sequence);
+      if (!needle || row.text.includes(needle) || links?.has(row.sequence)) hits.push(row.sequence);
     }
   }
   return hits;

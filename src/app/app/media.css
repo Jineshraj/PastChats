@@ -16,6 +16,10 @@
   & .gallery-scroll { flex:1; min-height:0; overflow:auto; padding:16px 22px }
   & .gallery-head { display:flex; gap:8px; align-items:center; margin:0 auto 14px; max-width:1120px }
   & .gallery-head strong { flex:1; font:500 21px var(--serif) }
+  & .gallery-head { flex-wrap:wrap }
+  & .gallery-head small { display:block; color:var(--muted); font:12px/1.6 var(--mono); white-space:nowrap }
+  & .gallery-foot { display:flex; justify-content:flex-end; gap:8px; margin:14px auto 0; max-width:1120px }
+  & :is(.gallery-head,.gallery-foot) .btn { min-height:44px }
   & .gallery-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr)); gap:12px; margin:auto; max-width:1120px }
   & .gallery-grid.links { grid-template-columns:1fr }
   & .gallery-card { min-width:0; padding:10px; border:1px solid var(--line); border-radius:7px; background:var(--surface) }

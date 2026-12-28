@@ -9,6 +9,10 @@
   & .soon { font-size:11px; color:var(--muted); white-space:nowrap }
   & .intro .actions-trigger[title] { background:var(--surface); color:var(--ink); border:1px solid var(--edge); padding:7px 12px; min-height:36px }
   & .intro p:empty { display:none }
+  & .welcome-actions { display:flex; align-items:center; gap:8px 14px; flex-wrap:wrap; margin-top:10px }
+  & .welcome-actions .preview { margin:0 }
+  & .welcome-actions .btn { padding-inline:8px }
+  & .find-open:disabled { opacity:.55 }
   & .notice { max-width:68ch }
   & .actions-trigger { justify-content:center; min-width:30px; min-height:30px }
   & .actions-trigger svg { width:17px; height:17px }
@@ -72,6 +76,8 @@
   & .message-row :is(.system,.unknown) .message-text { font-size:calc(var(--reading-size) - 1px) }
   & .message-info time { flex-shrink:0; font-size:11px }
   & .message-info { font-size:13px; min-height:22px }
+  & .message-info .sender { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; overflow-wrap:anywhere; min-width:0 }
+  & .full-sender { padding:8px 10px; font-size:12px; color:var(--secondary); overflow-wrap:anywhere }
   & .message-actions { align-items:center }
   & .message-actions .actions-trigger { min-height:32px }
   & .chat-status button[title] { color:var(--secondary) }
@@ -181,7 +187,14 @@
     .workspace .chat-status { grid-area:5/1/6/-1; padding-block:0 }
   }
   @container (min-width:540px) and (max-width:620px) {
+    .workspace .chat-view:has(.chat-scroll):not(:has(.reading)) { grid-template-columns:minmax(0,1fr) 42% }
+    .workspace .chat-tools > button[title] span { display:none }
+    .workspace .chat-tools > button[title] { justify-content:center; min-width:44px }
     .workspace .health-button svg, .workspace .chat-tools > button[title="Jump to date"] span { display:none }
     .workspace .viewer-nav nav button { padding-inline:2px }
+  }
+  @media (min-width:540px) and (max-width:767px) {
+    .workspace .chat-view:has(.selection-tools) .chat-status { min-height:34px }
+    .workspace .chat-view:has(.selection-tools) .chat-status button[title] { min-height:36px }
   }
 }

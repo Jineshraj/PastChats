@@ -1,16 +1,19 @@
-import { localDay, localStamp } from "@/core/time";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { localDay } from "@/core/time";
+import { messageStamp } from "@/core/selection";
+import { basename, whatsappCaption } from "@/core/archive";
+import type { Platform } from "@/core/platforms";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Bookmark, CalendarDays, ChevronLeft, ChevronRight, ListFilter, Search, X } from "lucide-react";
 import { subtree, type Conversation, type Item } from "@/core/library";
 import type { LibraryInfo } from "@/core/libraryInfo";
 import type { SavedMessage } from "@/core/import";
-import { day, emptyFilters, kinds, type Filters, type Hits, type SearchRequest } from "@/core/search";
+import { day, emptyFilters, fold, kinds, type Filters, type Hits, type SearchRequest } from "@/core/search";
 import { resultMessages, setBookmark } from "@/db/library";
-import { Highlight } from "./Highlight";
+import { Highlight, LinkMatch } from "./Highlight";
 import { useSearch, type SearchWorker } from "./useSearch";
 
 export type FinderMode = "search" | "bookmarks" | "jump";
-export type Target = { id:string; sequence:number; query:string; matches:Uint32Array };
+export type Target = { id:string; sequence:number; query:string; matches:Uint32Array; links?:Map<number,number> };
 export type Marks = Map<string,Set<number>>;
 type Props = {
   info:LibraryInfo;
@@ -26,9 +29,19 @@ function hitAt(hits:Hits[], index:number):[string,number] {
   throw Error("Missing result");
 }
 
-function Results({ hits, offset, total, query, choose, marks, names, localIds }: {
+function attachmentLabel(row:SavedMessage) {
+  const files=row.attachments;
+  if (!files?.length) return "";
+  const first=files[0];
+  const kind={image:"Photo",video:"Video",sticker:"Sticker",audio:"Audio",document:"Document",link:"Link",media:"Media"};
+  const label=first.kind==="document" ? "Document — "+basename(first.name) :
+    first.kind==="audio" && /voice_messages\/|^PTT-|\/PTT-|\bvoice[_ -]?message/i.test(first.name) ? "Voice message" : kind[first.kind];
+  return label+(files.length>1?" +"+(files.length-1):"");
+}
+
+function Results({ hits, offset, total, query, choose, marks, names, platforms }: {
   hits:Hits[]; offset:number; total:number; query:string; choose:(n:number)=>void;
-  marks:Marks; localIds:Set<string>; names:Map<string,string>;
+  marks:Marks; platforms:Map<string,Platform>; names:Map<string,string>;
 }) {
   const [rows,setRows] = useState<SavedMessage[]>([]);
   const [error,setError] = useState("");
@@ -47,11 +60,19 @@ function Results({ hits, offset, total, query, choose, marks, names, localIds }:
     {error && <p role="alert">{error}</p>}
     {rows.map((row,i) => {
       const id = row.conversationId;
+      const platform=platforms.get(id)!;
+      const link=hits.find(h=>h.id===id)?.links?.get(row.sequence);
+      const hasTextHit=!!query && fold(row.text).includes(fold(query));
+      const body=platform==="whatsapp" && row.attachments && !hasTextHit ? whatsappCaption(row.text) : row.text;
       const marked = !!marks.get(id)?.has(row.sequence);
       return <div className="find-result" key={id+":"+row.sequence}>
         <button onClick={()=>choose(offset+i)}>
-          <small><bdi>{names.get(id)}</bdi> · {row.sender ?? (row.type==="system" ? "System" : "Unrecognized")} · {localIds.has(id) && row.timestamp!==null?localStamp(row.timestamp):row.originalTimestamp}</small>
-          <bdi><Highlight text={row.text} query={query} snippet/></bdi>
+          <small>
+            <span className="result-origin"><bdi>{names.get(id)}</bdi> · <bdi className="truncate" title={row.sender ?? undefined}>{row.sender ?? (row.type==="system" ? "System" : "Unrecognized")}</bdi></span>
+            {messageStamp({...row,platform}) || "Unknown time"}
+          </small>
+          <bdi className="message-text">{body.trim() ? <Highlight text={body} spans={row.telegram?.spans} query={query} snippet/> : attachmentLabel(row) || "Empty message"}</bdi>
+          {link!==undefined && !hasTextHit && <LinkMatch key={link} id={id} index={link} query={query}/>}
         </button>
         <button title={marked ? "Remove bookmark" : "Bookmark message"} aria-pressed={marked}
           onClick={()=>setBookmark(id,row.sequence,!marked).catch(()=>setError("Could not change this bookmark."))}>
@@ -86,12 +107,13 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
   },[scope,items,info]);
   const summary = conversations[0]?.summary;
   const calendarDay=conversations[0]?.platform==="instagram"?localDay:day;
-  const localIds=useMemo(()=>new Set(conversations.filter(c=>c.platform==="instagram").map(c=>c.id)),[conversations]);
+  const platforms=useMemo(()=>new Map(conversations.map(c=>[c.id,c.platform])),[conversations]);
   const invalid = !!(from && to && from>to);
   const active = !invalid && (query || kind || sender || from || to || saved);
   const key = active ? JSON.stringify({
     filters, jump,
-    chats:conversations.map(c=>({id:c.id,count:c.summary!.count,local:localIds.has(c.id),
+    chats:conversations.map(c=>({id:c.id,count:c.summary!.count,local:c.platform==="instagram",
+      telegramLinks:c.platform==="telegram" && !!c.summary?.report?.groups.Links,
       saved:saved ? Array.from(marks.get(c.id) ?? []) : undefined})),
   } satisfies Omit<SearchRequest,"token">) : "";
   const state = useSearch(worker,key);
@@ -104,9 +126,16 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
     !total ? saved && !marks.size ? "No bookmarks yet. Open a message’s three-dot menu and choose Bookmark message." : "No matching messages." :
     total.toLocaleString() + (total===1 ? " message" : " messages");
 
-  useEffect(()=>{
-    if (open) dialog.current?.showModal();
+  useLayoutEffect(()=>{
+    const node=dialog.current;
+    if (open) node?.showModal();
+    return ()=>node?.close();
   },[open]);
+  function collapse() {
+    setExpanded(false);
+    dialog.current?.scrollTo(0,0);
+    dialog.current?.querySelector<HTMLButtonElement>(".find-options button")?.focus({preventScroll:true});
+  }
   function change(next:Partial<Filters>) {
     setPosition(0);
     setFilters({...filters,...next});
@@ -117,7 +146,8 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
     setPosition(n);
     setOpen(false);
     selected.current = [id,sequence];
-    visit({id,sequence,query,matches:hits.find(h=>h.id===id)!.sequences});
+    const hit=hits.find(h=>h.id===id)!;
+    visit({id,sequence,query,matches:hit.sequences,links:hit.links});
   }
   // A bookmark can be removed from the timeline while browsing saved hits.
   // Return to the updated list instead of showing a stale position.
@@ -143,6 +173,8 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
     <button className={jump?"ml-auto":""} title="Close results" onClick={close}><X/></button>
   </div>;
 
+  const labels={sender,kind:kind?kinds[kind]:"",from:from && "From "+from,to:to && "To "+to};
+  const applied=(Object.keys(labels) as (keyof typeof labels)[]).filter(k=>labels[k]);
   return <dialog ref={dialog} aria-label={jump?"Jump to date":"Find messages"} className={jump?"jump-dialog":"finder"} onCancel={close}>
     <div className="find-head">
       <div className="flex items-center justify-between">
@@ -170,9 +202,14 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
             <option value="root">All archives</option>
             {items.filter(i=>i.kind!=="conversation" || i.summary).map(i=><option key={i.id} value={i.id}>{names.get(i.id)}</option>)}
           </select>
-          <button className="btn" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}><ListFilter/>Filters{[sender,kind,from,to].some(Boolean) && " •"}</button>
+          <button className="btn" aria-expanded={expanded} onClick={()=>expanded?collapse():setExpanded(true)}><ListFilter/>{expanded?"Done":"Filters"}</button>
           <button className="btn" aria-pressed={saved} title="Bookmarks only" onClick={()=>{setSaved(!saved);setPosition(0);}}><Bookmark fill={saved?"currentColor":"none"}/></button>
         </div>
+        {!expanded && applied.length>0 && <div className="find-chips" aria-label="Applied filters" role="group">
+          {applied.map(k=><button key={k} aria-label={"Remove "+k+" filter, "+labels[k]} onClick={()=>{change({[k]:""});collapse();}}>
+            <bdi className="truncate">{labels[k]}</bdi><X/>
+          </button>)}
+        </div>}
         {expanded && <div className="find-filters">
           <label>Sender<select value={sender} onChange={e=>change({sender:e.target.value})}>
             <option value="">All senders</option>
@@ -185,6 +222,7 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
           <label>From<input type="date" value={from} onChange={e=>change({from:e.target.value})}/></label>
           <label>To<input type="date" value={to} onChange={e=>change({to:e.target.value})}/></label>
           <button className="accent" onClick={()=>change({...emptyFilters,query})}>Clear filters</button>
+          <button className="btn" onClick={collapse}>Show results</button>
         </div>}
         <div className="find-pages">
           <span role="status">{status || "Enter text or choose a filter. PastChats searches this browser’s library locally."}</span>
@@ -196,7 +234,7 @@ export function Finder({items,info,initialScope,mode,marks,worker,close,visit}:P
         </div>
       </>}
     </div>
-    {!jump && hits && total>0 && <Results localIds={localIds} key={offset} hits={hits} total={total} offset={offset} marks={marks}
+    {!jump && hits && total>0 && <Results platforms={platforms} key={offset} hits={hits} total={total} offset={offset} marks={marks}
       query={query} names={names} choose={choose}/>}
   </dialog>;
 }
