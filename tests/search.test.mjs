@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { matchAssets } from "../src/core/archive.ts";
+import { linkNames, matchAssets } from "../src/core/archive.ts";
 import { parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
 import { buildPage, emptyFilters, highlights, PAGE, searchIndex } from "../src/core/search.ts";
 import { selectedText, sendText } from "../src/core/selection.ts";
@@ -84,8 +84,30 @@ test("block postings agree with full scan across 105,000 messages", t=>{
   }
 });
 
+test("standalone WhatsApp filenames are separated from ordinary prose in messages and shares",()=>{
+  const texts=["Please call if you like (file attached)","The reference is <attached: notes> and the cost is $55.",
+    "Here is <attached: photo.jpg> in a sentence","<attached: notes>","https://example.invalid/page.pdf (file attached)"];
+  const rows=texts.map((text,sequence)=>({text,sequence,sender:"Alex",platform:"whatsapp"}));
+  assert.equal(matchAssets(rows,[]).filter(a=>a.kind!=="link").length,0);
+  for (const row of rows) {
+    assert.equal(caption(row.text),row.text);
+    assert.equal(selectedText([row],false,false),row.text);
+  }
+  const real="\u200e<attached: files/മലയാളം 🌻.jpg>\r\nCaption";
+  assert.equal(caption(real),"Caption");
+  assert.equal(matchAssets([{sequence:0,text:real}],[]).length,1);
+});
+
+test("link extraction keeps balanced URL punctuation and trims surrounding prose",()=>{
+  for(const url of ["https://example.invalid/Article_(2025)","https://example.invalid/(a(b))",
+    "https://[::1]","https://example.invalid/x?q=[a]","https://example.invalid/മലയാളം"]) {
+    assert.deepEqual([...linkNames("("+url+"). "+url+"!")],[url,url]);
+  }
+});
+
 test("attachment markers are excluded and blank shares never touch the clipboard",async ()=>{
   assert.equal(caption("photo.jpg (file attached)"),"");
+  assert.equal(caption("Report #3.pdf(file attached)"),"");
   assert.equal(caption("<Media omitted>"),"");
   assert.equal(caption("IMG-20260401-WA0001.jpg"),"");
   assert.equal(caption("\u200e<attached: photo.jpg>\nമീര 🌻"),"മീര 🌻");

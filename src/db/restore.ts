@@ -5,6 +5,7 @@ import { extract, preflight } from "../core/zip.ts";
 import { ArchiveError, checkHeader, report, storageCheck, type ArchiveMessage, type Asset } from "../core/archive.ts";
 import { BACKUP_BYTES, BACKUP_MEMBERS, CHUNK, ROWS, MAX_JSON, check, checkManifest, checkRow, checkAsset, stored, sha256,
   type Manifest, type Progress, type Summary } from "../core/backup.ts";
+import type { Conversation, Folder } from "../core/library.ts";
 import { platformIds } from "../core/platforms.ts";
 
 async function parse(blob:Blob) {
@@ -44,15 +45,17 @@ type Source=Awaited<ReturnType<typeof open>>;
 
 async function walk(source:Source,signal:AbortSignal,progress:Progress,write:boolean) {
   const {entries,manifest:m}=source;
-  const summary:Summary={createdAt:m.createdAt,folders:m.folders.length,chats:m.chats.length,messages:0,files:0,bytes:0,bookmarks:0,required:0};
+  const summary:Summary={createdAt:m.createdAt,folders:m.folders.length,chats:m.chats.length,messages:0,files:0,bytes:0,bookmarks:0,required:0,
+    scope:m.scope,contents:[]};
+  if (!m.folders.length && !m.chats.length)
+    throw new ArchiveError("This backup is empty. It contains no archived conversations or folders. Choose another backup.");
   const ids=new Map<string,string>(platformIds.map(id=>[id,id]));
   const occupied=new Set<string>();
   const key=(parent:string,name:string)=>parent+"/"+name.normalize("NFC").toLowerCase();
-  if (write) {
-    for (const entry of [...await db.folders.toArray(),...await db.conversations.toArray()])
-      occupied.add(key(entry.parentId,entry.name));
-  }
-  function relocate<T extends {name:string;parentId:string;id:string}>(item:T) {
+  // Preview the same naming rules that the write transaction rechecks.
+  for (const entry of [...await db.folders.toArray(),...await db.conversations.toArray()])
+    occupied.add(key(entry.parentId,entry.name));
+  function relocate<T extends Folder | Conversation>(item:T) {
     const id=crypto.randomUUID(),parentId=ids.get(item.parentId)!;
     ids.set(item.id,id);
     let name=item.name;
@@ -61,11 +64,14 @@ async function walk(source:Source,signal:AbortSignal,progress:Progress,write:boo
       name=item.name.slice(0,200-suffix.length)+suffix;
     }
     occupied.add(key(parentId,name));
+    if (!write) summary.contents.push({id:item.id,parentId:item.parentId,platform:item.platform,
+      kind:item.kind,name:item.name,restoredName:name});
     return {...item,name,parentId,id};
   }
   for (const folder of m.folders) {
     signal.throwIfAborted();
-    if (write) await db.folders.add(relocate(folder));
+    const relocated=relocate(folder);
+    if (write) await db.folders.add(relocated);
   }
   let cursor=0,metadata=0;
   // External ZIP reads and Web Crypto promises must not let IndexedDB
@@ -86,7 +92,7 @@ async function walk(source:Source,signal:AbortSignal,progress:Progress,write:boo
   }
   for (const [i,{chat,assets:count,bookmarks}] of m.chats.entries()) {
     signal.throwIfAborted();
-    const restored=write ? relocate(chat) : chat;
+    const restored=relocate(chat);
     const conversationId=restored.id;
     const assets:Asset[]=[];
     for (let n=0;n<count;n+=ROWS) {

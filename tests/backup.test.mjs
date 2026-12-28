@@ -34,6 +34,28 @@ const fixture=async name=>new Blob([await readFile("tests/fixtures/"+name+".zip"
 const folder=async (name,parentId)=>(await applyAction({type:"create",kind:"folder",name,parentId})).id;
 const counts=()=>Promise.all(db.tables.map(t=>t.count()));
 
+test("empty exports are blocked before disk writes and older folders remain recoverable",async()=>{
+  const handle={createWritable(){assert.fail("Opened a destination for an empty export");}};
+  await assert.rejects(exportBackup("root",signal,noop,handle),/No archived messages/);
+  const id=await folder("Old structure","whatsapp");
+  await assert.rejects(exportBackup(id,signal,noop,handle),/No archived messages/);
+  const empty=(await applyAction({type:"create",kind:"conversation",name:"Placeholder",parentId:id})).id;
+  await assert.rejects(exportBackup(empty,signal,noop,handle),/No archived messages/);
+  async function legacy(folders) {
+    const zip=new ZipWriter(new BlobWriter(),{useWebWorkers:false,level:0,zip64:false});
+    const manifest=new Blob([JSON.stringify({format:"PastChats",version:1,scope:"root",createdAt:1,folders,chats:[],entries:[]})]);
+    await zip.add("manifest.json",new BlobReader(manifest));
+    await zip.add("manifest.sha256",new BlobReader(new Blob([await sha256(manifest)])));
+    return zip.close();
+  }
+  await assert.rejects(verifyBackup(await legacy([]),signal,noop),/backup is empty/);
+  const ready=await verifyBackup(await legacy([await db.folders.get(id)]),signal,noop);
+  assert.equal(ready.summary.messages,0);
+  assert.equal(ready.summary.contents[0].restoredName,"Old structure (restored)");
+  await ready.restore({});
+  assert.ok(await db.folders.filter(f=>f.name==="Old structure (restored)").first());
+});
+
 test("single-chat budget covers chunking and more than 10,000 members without relaxing import limits",async()=>{
   const id=await (await prepare(transcript(["capacity"]))).save();
   const chat=await db.conversations.get(id);
@@ -70,6 +92,14 @@ test("capacity checks include the old tail of a partially filled page",async()=>
   const backup=await exportBackup(id,signal,noop);
   const verified=await verifyBackup(backup,signal,noop);
   assert.equal(verified.summary.messages,513);
+});
+
+test("renaming the target invalidates a pending merge without changing its messages",async()=>{
+  const id=await (await prepare(transcript(["Saved"]))).save();
+  const next=await prepare(transcript(["New"]),false,id);
+  await applyAction({type:"rename",id,name:"Renamed during review"});
+  await assert.rejects(next.save(),/destination changed/);
+  assert.deepEqual((await loadMessages(id,0,2)).map(r=>r.text),["Saved"]);
 });
 
 test("conservative alignment preserves multiplicity and requires explicit skipping",async ()=>{
@@ -139,8 +169,12 @@ test("scope, restores, original media, nested folders, provenance and bookmarks 
   const justOne=await verifyBackup(individual,signal,noop);
   assert.equal(justOne.summary.chats,1);
   assert.equal(justOne.summary.folders,2);
+  assert.equal(justOne.summary.scope,id);
+  assert.equal(justOne.summary.contents.find(c=>c.id===id).kind,"conversation");
+  assert.equal(justOne.summary.contents.find(c=>c.id===parent).restoredName,"Family (restored)");
   const backup=await exportBackup(parent,signal,noop);
   const verified=await verifyBackup(backup,signal,noop);
+  assert.equal(verified.summary.scope,parent);
   assert.equal(verified.summary.files,10);
   assert.equal(verified.summary.chats,2);
   assert.equal(verified.summary.messages,14);

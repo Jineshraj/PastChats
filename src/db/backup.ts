@@ -3,7 +3,7 @@ import { db, originalFile } from "./library.ts";
 import { ArchiveError } from "../core/archive.ts";
 import { subtree, pathTo, type Folder, type Conversation } from "../core/library.ts";
 import { BACKUP_BYTES, BACKUP_MEMBERS, CHUNK, ROWS, MAX_JSON, check, checkManifest, sha256, stored,
-  assetPage, messagePage, jsonBlob, type Manifest, type Progress } from "../core/backup.ts";
+  assetPage, messagePage, jsonBlob, emptyBackup, type Manifest, type Progress } from "../core/backup.ts";
 
 const tooLarge=()=>new ArchiveError("Backup exceeds the portable limits. Try individual conversations. Keep the original exports for oversized older chats.");
 
@@ -32,6 +32,7 @@ async function snapshot(scope:string) {
 export async function exportBackup(scope:string,signal:AbortSignal,progress:Progress,handle?:FileSystemFileHandle) {
   progress(0,"Reading library");
   const {folders,chats,marks}=await snapshot(scope);
+  if (!chats.some(({chat})=>chat.summary?.count)) throw new ArchiveError(emptyBackup);
   const manifest:Manifest={format:"PastChats",version:1,scope,createdAt:Date.now(),folders,chats,entries:[]};
   checkManifest(manifest);
   const parts:Blob[]=[];

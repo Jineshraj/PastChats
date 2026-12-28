@@ -9,6 +9,11 @@
   & .backup-feedback progress { width:100%; height:6px; accent-color:var(--blue) }
   & .backup-feedback button { grid-column:2; grid-row:1 / 3 }
   & .backup-body .btn { justify-self:start }
+  & .restore-summary { overflow-wrap:anywhere }
+  & .backup-contents { margin:0; color:var(--secondary); font-size:13px }
+  & .backup-contents summary { cursor:pointer; padding:10px 0; color:var(--blue) }
+  & .backup-contents li { padding:6px 0; border-top:1px solid var(--line) }
+  & .backup-body .memory-warning { padding:8px; border-left:3px solid #be862d; background:var(--chrome) }
   & .backup-actions .btn { display:inline-flex; align-items:center; gap:6px; justify-content:center; flex:1 1 auto; padding-inline:7px }
   & .backup-feedback [role=status] { color:var(--blue) }
   & .storage-panel { background:var(--canvas); padding:12px; border-radius:6px; border:1px solid var(--line) }

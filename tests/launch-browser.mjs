@@ -1,4 +1,5 @@
 // Offline, synthetic checks on the latest local staging build. See docs/backup.md.
+import { readFile } from "node:fs/promises";
 import { snapshot } from "./library-snapshot.mjs";
 import { chromium } from "../.cache/browser-check/node_modules/playwright-core/index.mjs";
 import { telegramZip } from "./telegram-fixture.mjs";
@@ -109,8 +110,8 @@ try {
     assert.deepEqual(await metadata(),flags);
     if (platform==="Instagram") {
       await tab("Audio");
-      await tap(".file-warning .btn");
-      await el(".file-warning .btn").waitFor({state:"detached"});
+      await p.getByText("File does not match its format",{exact:true}).waitFor();
+      assert.equal(await el(".file-warning .btn").count(),0);
       assert.equal(await el(".gallery-card audio").count(),0);
       await el('.gallery-card [title="Download original"]').waitFor();
     }
@@ -155,6 +156,12 @@ try {
   const download=p.waitForEvent("download");
   await tap(".backup-dialog .primary");
   const file=await download;
+  const backup={name:file.suggestedFilename(),mimeType:"application/zip",buffer:await readFile(await file.path())};
+  await el(".restore-pick input").setInputFiles(backup);
+  await tap(".backup-contents summary");
+  assert.match(await el(".backup-contents").innerText(),/4 name conflicts/);
+  assert.equal(await el(".backup-contents li strong").count(),4);
+  assert.deepEqual(await snapshot(p),old);
   await context.setOffline(false);
   const next=await context.newPage();
   next.on("pageerror",e=>errors.push(e.message));
@@ -163,7 +170,16 @@ try {
   await context.setOffline(true);
   assert.deepEqual(await snapshot(next),[]);
   await next.getByRole("button",{name:"Restore backup",exact:true}).tap();
-  await next.locator(".restore-pick input").setInputFiles(await file.path());
+  await next.locator(".restore-pick.primary").waitFor();
+  assert.equal(await next.locator(".backup-actions button").count(),0);
+  await next.locator(".restore-pick input").setInputFiles(backup);
+  await next.locator(".backup-contents summary").tap();
+  const details=await next.locator(".restore-summary").innerText();
+  for(const name of [backup.name,"Full library","WhatsApp","Telegram","Messenger","Instagram"]) assert.ok(details.includes(name));
+  assert.doesNotMatch(details,/name conflict/);
+  assert.equal(await next.locator(".backup-contents li").count(),4);
+  assert.ok(await next.locator(".backup-body").evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await next.locator(".backup-contents summary").tap();
   await next.locator(".restore-summary .primary").tap();
   await next.getByText(/Backup restored/).waitFor();
   assert.deepEqual(await snapshot(next),old);
@@ -175,6 +191,41 @@ try {
   await next.getByRole("button",{name:"Retry preview"}).tap();
   await decode(next.locator(".gallery-card img").first());
   assert.deepEqual(await snapshot(next),old);
+  // Simulate a large media total in this disposable profile only. This checks the
+  // warning threshold and scope, without allocating 128 MiB or writing a download.
+  await p.evaluate(()=>new Promise((resolve,reject)=>{
+    const db=indexedDB.open("PastChatsDB");
+    db.onerror=()=>reject(db.error);
+    db.onsuccess=()=>{
+      const tx=db.result.transaction("conversations","readwrite");
+      const chats=tx.objectStore("conversations");
+      const read=chats.index("platform").get("whatsapp");
+      read.onsuccess=()=>{
+        const chat=read.result;
+        chat.summary.report.storedBytes=128*1024**2;
+        chats.put(chat);
+      };
+      tx.oncomplete=()=>{db.result.close();resolve();};
+      tx.onabort=()=>reject(tx.error);
+    };
+  }));
+  await size(320,568);
+  await p.reload();
+  await tap(".expand");
+  await tap("aside > button.tree-row");
+  await el(".memory-warning").waitFor();
+  assert.match(await el(".memory-warning").innerText(),/128.*memory/);
+  assert.ok(await el(".backup-body").evaluate(e=>e.scrollWidth<=e.clientWidth));
+  await el(".backup-dialog select").selectOption("telegram");
+  assert.equal(await el(".memory-warning").count(),0);
+  await el(".backup-dialog select").selectOption("whatsapp");
+  await el(".memory-warning").waitFor();
+  if(await el(".backup-dialog .check input").count()) {
+    await el(".backup-dialog .check input").check();
+    await p.getByText(/Streaming to your chosen file/).waitFor();
+    assert.equal(await el(".memory-warning").count(),0);
+  }
+  console.log("Scoped large download warning passed at 320px using synthetic metadata");
   assert.deepEqual(errors,[]);
   console.log("Legacy flagged photo retried after four-platform cross-origin restore. Originals retained.");
 } finally {

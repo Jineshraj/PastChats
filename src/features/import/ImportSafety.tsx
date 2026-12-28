@@ -18,8 +18,9 @@ export function MergeWarning({review,preview,confirmed,change,disabled}:{
   return <div className="import-review grid gap-2" id="merge-review">
     <strong className="flex items-center gap-2"><TriangleAlert/>Check that these chats belong together</strong>
     <p role="alert">{review.reasons.join(" ")}</p>
-    <Comparison label="Saved" {...review}/>
-    <Comparison label="Incoming" names={preview.participants} start={preview.start} end={preview.end}/>
+    <Comparison label={"Saved · "+review.savedName} {...review}/>
+    <Comparison label={"Incoming · "+review.sourceFile} names={preview.participants} start={preview.start} end={preview.end}/>
+    <p>Senders · {review.shared} shared · {review.onlySaved} saved only · {review.onlyIncoming} incoming only</p>
     <label className="check"><input type="checkbox" checked={confirmed} disabled={disabled}
       onChange={e=>change(e.target.checked)}/>I’ve checked both chats and want to merge them.</label>
   </div>;

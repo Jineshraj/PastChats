@@ -10,7 +10,7 @@ const preview=spawn(process.execPath,["scripts/preview.mjs"],{
   env:{...process.env,PORT:"3145"},windowsHide:true,stdio:["ignore","pipe","inherit"]
 });
 const ready=Promise.race([once(preview.stdout,"data"),once(preview,"exit").then(()=>false)]);
-let revision="old", browser;
+let revision="old", browser, wrongIcon=false, iconRequests=0;
 const source=await readFile("out/app/sw.js","utf8");
 // Only this isolated test server alters the version. Simulate one broken
 // release before offering the unmodified production worker.
@@ -18,6 +18,10 @@ const server=createServer(async(req,res)=>{
   try {
     const upstream=await fetch("http://127.0.0.1:3145"+req.url,{redirect:"manual"});
     let body=Buffer.from(await upstream.arrayBuffer());
+    if(req.url==="/app/icon-192.png") {
+      iconRequests++;
+      if(wrongIcon) body=Buffer.from("wrong version");
+    }
     if(req.url==="/app/sw.js" && revision!=="current") {
       let sw=source.replace(/pastchats-shell-[0-9a-f]+/,"pastchats-shell-"+revision);
       if(revision==="broken") sw=sw.replace("/app/search-worker.js","/app/absent.js");
@@ -63,21 +67,26 @@ try {
   await page.locator('[data-offline="ready"]').waitFor();
   await page.waitForFunction(async()=> (await navigator.serviceWorker.getRegistration("/app"))?.active?.state==="activated");
   assert.equal(await page.evaluate(async()=> (await navigator.serviceWorker.ready).scope), origin+"/app/");
-  // Simulate eviction of one shell asset. Restore it before testing updates.
+  // Eviction must not mix releases. A later reconnect should repair the same cache.
+  wrongIcon=true;
+  const before=iconRequests;
   await page.evaluate(async()=>{
     const c=await caches.open("pastchats-shell-old");
-    window.icon=await c.match("/app/icon-192.png");
+    if(!await c.match("/app/icon-192.png")) throw Error("Missing icon at install");
     await c.delete("/app/icon-192.png");
     dispatchEvent(new Event("pageshow"));
   });
   await page.locator('[data-offline="unavailable"]').waitFor();
-  await page.evaluate(async()=>{
-    const c=await caches.open("pastchats-shell-old");
-    await c.put("/app/icon-192.png",window.icon);
-    delete window.icon;
-    dispatchEvent(new Event("pageshow"));
-  });
+  const cached=()=>page.evaluate(async()=>!!await (await caches.open("pastchats-shell-old")).match("/app/icon-192.png"));
+  assert.ok(iconRequests>before);
+  assert.equal(await cached(),false);
+  await context.setOffline(true);
+  await page.waitForFunction(()=>!navigator.onLine);
+  wrongIcon=false;
+  await context.setOffline(false);
   await page.locator('[data-offline="ready"]').waitFor();
+  assert.equal(await cached(),true);
+  console.log("Rejected mismatched bytes and repaired missing asset on reconnect.");
   assert.equal(await page.evaluate(()=>new Promise(resolve=>{
     const r=indexedDB.open("PastChatsDB");
     r.onsuccess=()=>{resolve(r.result.version);r.result.close();};

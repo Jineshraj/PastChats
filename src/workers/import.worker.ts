@@ -132,7 +132,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*4 +
         512 * parsed.messages.length + assets.length*2048 + 1024*1024);
       inventory = { transcript:zip?.transcript, assets, fileBytes, estimated };
-      merge=data.target ? await previewMerge(data.target,parsed.messages,inventory,controller.signal,progress,parsed.preview) : undefined;
+      merge=data.target ? await previewMerge(data.target,parsed.messages,inventory,controller.signal,progress,parsed.preview,file.name) : undefined;
       files=reviewFiles(zip?.assets ?? [],parsed.messages,merge);
       // Let the user remove unlinked files before the final quota check.
       inventory.available=storageCheck(spaceWithout(estimated,files),await estimate());

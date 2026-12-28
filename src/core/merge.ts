@@ -50,7 +50,7 @@ export type MergePlan = {
 
 type Details=Pick<Preview,"participants"|"start"|"end">;
 // Sender names are hints only. A single common sender may be the phone owner.
-export function mergeReview(existing:Details, incoming:Details, overlap:number) {
+export function mergeReview(existing:Details, incoming:Details, overlap:number, savedName="",sourceFile="") {
   const key=(s:string)=>s.trim().normalize().toLowerCase();
   const old=new Set(existing.participants.map(key).filter(Boolean));
   const names=new Set(incoming.participants.map(key).filter(Boolean));
@@ -61,9 +61,14 @@ export function mergeReview(existing:Details, incoming:Details, overlap:number) 
   if (!shared) reasons.push(old.size && names.size ? "No participant names match." : "There are too few names to compare.");
   else if (shared===1 && !overlap) reasons.push("Only one name matches. It could be yours.");
   if (!overlap && earlier) reasons.push("The incoming messages start before the last saved date and will be appended at the end.");
-  if (!overlap && reasons.length) reasons.unshift("No matching messages at the end of the saved chat.");
-  // The comparison shows three names and an ellipsis if there are more.
-  return {reasons,shared,start:existing.start,end:existing.end,names:existing.participants.slice(0,4)};
+  const incomingName=sourceFile.replace(/\.(txt|zip)$/i,"").replace(/^WhatsApp Chat with /i,"");
+  if (!overlap) {
+    reasons.unshift("No matching messages at the end of the saved chat.");
+    if (savedName && incomingName && key(savedName)!==key(incomingName))
+      reasons.push("The export name differs from the saved chat.");
+  }
+  return {reasons,shared,start:existing.start,end:existing.end,names:existing.participants.slice(0,4),
+    savedName,sourceFile,onlySaved:old.size-shared,onlyIncoming:names.size-shared};
 }
 
 // Only send file metadata across the worker boundary. The original ZIP indexes

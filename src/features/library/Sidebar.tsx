@@ -88,7 +88,10 @@ export function Sidebar({ offline, items, info, active, ancestors, recent, width
       <div role="status" className="flex-1" data-offline={offline.status}>
         Local storage
         <div>{offline.status === "ready" ? "Ready offline at /app/" :
-          offline.status === "checking" ? "Checking offline access…" : "Offline access unavailable. Reopen online to retry."}</div>
+          offline.status === "checking" ? "Checking offline access…" :
+          offline.status === "repairing" ? "Repairing offline access…" :
+          connected ? "Offline access unavailable. Finish work and reopen all tabs to retry." :
+          "Reconnect to repair offline access."}</div>
       </div>
       {connected ? <a href="/" title="PastChats home" className="ml-auto" target="_blank" rel="noreferrer"><Home/></a>
         : <span role="status" title="Home needs internet" className="ml-auto">Offline</span>}

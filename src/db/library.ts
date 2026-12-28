@@ -184,7 +184,7 @@ const fileAssets = (inv:Inventory)=>inv.assets.filter(a=>a.kind!=="link" && a.st
 const chatAssets = (id:string)=>db.assets.where(":id").between([id,0],[id,Infinity]).toArray();
 
 export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inventory, signal:AbortSignal,
-  progress:(percent:number,stage:string)=>void, preview:Preview):Promise<MergePlan> {
+  progress:(percent:number,stage:string)=>void, preview:Preview, sourceFile=""):Promise<MergePlan> {
   const chat = await db.conversations.get(id);
   if (!chat || chat.platform!=="whatsapp") throw new ArchiveError("Destination conversation unavailable.");
   const count=chat.summary?.count ?? 0;
@@ -197,7 +197,7 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
   }
   const recoveryIndexes=[...recoverable(await chatAssets(id),fileAssets(inv)).keys()];
   return {id,revision:chat.imports?.length ?? 0,count,overlap,recover:recoveryIndexes.length,recoveryIndexes,
-    review:chat.summary ? mergeReview(chat.summary,preview,overlap) : undefined,
+    review:chat.summary ? mergeReview(chat.summary,preview,overlap,chat.name,sourceFile) : undefined,
     last:incoming[overlap-1]?.text.slice(0,120),next:incoming[overlap]?.text.slice(0,120)};
 }
 
@@ -216,7 +216,8 @@ export async function saveImport(name: string, parentId: string, preview: Previe
     if (emptyId!==undefined && (merge || recover || !source || source.skipped || !previous || previous.summary ||
       previous.imports?.length || previous.platform!==platform || previous.name!==name || previous.parentId!==parentId))
       throw new ArchiveError("The conversation changed or is no longer empty. Reopen it and check the destination.");
-    if (merge && (!previous || (previous.imports?.length ?? 0)!==merge.revision ||
+    if (merge && (!previous || (merge.review && previous.name!==merge.review.savedName) ||
+      (previous.imports?.length ?? 0)!==merge.revision ||
       (previous.summary?.count ?? 0)!==merge.count || !source || (source.skipped && source.skipped!==merge.overlap)))
       throw new ArchiveError("The destination changed. Choose the file again to refresh the merge preview.");
     const parent = await db.folders.get(previous?.parentId ?? parentId);

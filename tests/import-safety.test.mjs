@@ -16,7 +16,11 @@ test("message overlap, names and date windows inform review without proving iden
   const incoming={participants:["ANA","മീര"],start:201,end:300};
   const assess=(changes,overlap=0)=>mergeReview(current,{...incoming,...changes},overlap);
   assert.equal(assess({}).shared,2);
-  assert.deepEqual(assess({}).reasons,[]);
+  assert.match(assess({}).reasons.join(" "),/No matching messages/);
+  const different=mergeReview(current,{...incoming,participants:[...incoming.participants,"Lee"]},0,"Group","Other.txt");
+  assert.equal(different.shared,2);
+  assert.equal(different.onlyIncoming,1);
+  assert.match(different.reasons.join(" "),/export name differs/);
   assert.match(assess({participants:["Ana"]}).reasons.join(" "),/Only one/);
   assert.match(assess({participants:["Bob"]}).reasons.join(" "),/No participant/);
   assert.match(assess({participants:[]}).reasons.join(" "),/too few/);

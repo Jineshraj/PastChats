@@ -1632,3 +1632,58 @@ Offline readiness is a point-in-time check of cached application files. It canno
 No physical Android phone or iPhone was available. Native file pickers, sharing, downloads, screen readers, real keyboard layouts, installed storage behavior and memory pressure remain pending on both devices. Browser emulation and isolated desktop installation do not satisfy these checks. The migration rehearsal used local addresses. No live hostname or indexing change was made.
 
 Phase 7 was tested locally. No deployment, commit or push was performed.
+
+## Phase 8 archive reliability and data safety
+
+### Empty exports and restore identification
+
+**Problem.** A brand-new library could produce a valid ZIP containing no saved conversations or folders. Verification could then succeed even though the ZIP had nothing to restore. Counts and dates alone also made similar backups difficult to distinguish before committing to a restore.
+
+**Changes.** In an empty library the dialog makes Restore backup the main action. If another chat contains messages but the chosen scope has none, the backup button is disabled with guidance. Both the UI and export worker check for archived messages. The worker checks before opening a writable stream. A selected tree with messages still includes its empty folders and placeholders. The restore verifier rejects a structurally empty manifest but accepts older backups containing only folders or empty conversations with a visible warning.
+
+The verified summary now shows the chosen filename, backup date, scope, platforms and counts. The expandable list shows paths, conversation and folder names, and predicted conflicts in batches of 25. The worker sends a small projection of the verified manifest to the dialog, keeping message bodies and files out of the list. Focus moves to the verified summary before confirmation. Preview and restore use the same sibling naming rule. The write transaction checks names again because a different tab could change the library. The existing checksum, space and record validation steps still run. Restore creates copies. The portable format remains version 1.
+
+### Download memory risk
+
+**Problem.** The maximum ZIP size could be mistaken for a guarantee that a phone had enough memory for that backup. A regular download prepares a complete Blob before the browser saves it. Direct writing, where supported, streams to a file.
+
+**Changes.** The dialog explains the chosen path. At 128 MiB of reported saved media in the selected scope, downloads display a stronger warning with alternatives. This is a conservative UI threshold, not a device memory measurement. It excludes message text and ZIP overhead. Changing the selection recomputes the warning. Progress updates reuse the calculation. No capacity or import safety limit changed.
+
+### WhatsApp text and merge review
+
+**Problem.** A sentence such as “Please call if you like (file attached)” could generate a missing file and lose its visible text. An inline reference like “The reference is <attached: notes> and the cost is $55.” could lose words in reading and sharing. The underlying transcript still had them.
+
+**Changes.** Attachment matching and caption cleanup now share a line recognizer. Named markers must stand alone and contain a plausible filename and extension. Omission markers and known standalone WhatsApp media names remain supported. Inline references and ordinary phrases are retained. Verified examples include Unicode paths, multiline captions and Android and iOS marker styles. Ambiguous or localized filenames can remain unmatched. A sentence exactly resembling a valid marker can still be ambiguous.
+
+**Problem.** Two shared senders could let an unrelated newer export pass without an extra warning, even with a different filename, a third participant and no messages in common at the merge boundary.
+
+**Changes.** Every nonempty WhatsApp merge with no exact match between the saved ending and incoming beginning requires an explicit check. The review compares the saved title, incoming filename, dates, sender samples, shared names and names unique to each side. The save transaction rejects a stale preview if the target was renamed. Users still choose whether to skip an exact overlap. Import order, duplicate retention, attachment recovery and original source records remain intact.
+
+### Links and media
+
+**Problem.** Trailing punctuation cleanup could drop the closing parenthesis from a URL such as `https://example.invalid/Article_(2025)`. The shared extractor now preserves balanced parentheses, brackets and braces while removing unmatched trailing closers and common sentence punctuation. This applies when building new link records. Existing saved galleries and health reports are not rewritten.
+
+**Problem.** Older archives used a single unsupported flag for both failed media decoding and invalid file headers. A retry could appear and then disappear after the reader discovered the file was never eligible.
+
+**Changes.** Visible flagged media with a recognized type is checked against recorded size, expected type and up to 512 bytes of header before a retry is offered. The reader checks again before creating a preview URL. Invalid or empty files, missing originals, unsupported formats, browser playback limitations and retryable failures receive distinct feedback. Stored originals remain available for download. Preview failures do not rewrite the archive or transcode files.
+
+### Offline repair
+
+**Problem.** The sidebar could detect a missing application asset but reopening the same version did not necessarily reinstall it.
+
+**Changes.** A local build records SHA-256 integrity values for the service worker’s fixed list of shell assets. When online, a readiness probe can request missing assets only. Concurrent probes share the repair. Requests reject redirects and require matching bytes. The worker checks the cache again before reporting readiness. A failed or timed-out repair leaves the workspace unconfirmed for offline use. Reconnecting or revisiting the tab triggers another check. The repair process receives no message, filename, search query or backup data. Existing cache entries are checked for presence. Repair cannot recover evicted chat data.
+
+### Local verification
+
+- The static unlisted beta build and TypeScript check passed. The automated suite passed all 81 tests. New coverage checks blocked empty exports before opening the writer, legacy folder recovery, verified scope and conflict names, text retained during sharing, URL punctuation, merge review and stale targets after a rename.
+- Chrome touch emulation used WhatsApp at 320 px, Telegram at 375 px, Messenger at 360 px and Instagram at 390 px. All four imported synthetic archives offline and downloaded full-library, platform and conversation backups. Gallery previews, full screen, retry, selection, reading controls, folder navigation, narrow landscape layouts and bookmarks passed regression checks.
+- At 320 px the [import safety test](tests/import-safety-browser.mjs) required review for two shared senders and one new sender with newer dates and zero overlap. It confirmed both WhatsApp sentences in the reader, no false file warning and the complete parenthesized URL in Links. The first extended test expected Back to go straight from Links to the folder. Correcting the test to return to Chat first matched the existing navigation. All four cases then passed.
+- The [restore and media test](tests/launch-browser.mjs) checked four predicted name conflicts in the source profile and none in a clean origin. It compared the restored library with the original and verified retry for a previously flagged valid image. Invalid Instagram audio offered the original download without a retry button. A synthetic saved-media total exercised the 128 MiB warning, scope changes and direct-write option at 320 px. The test did not allocate a 128 MiB download.
+- Chrome accessibility checks found no automated violations on the tested pages and workspace states. Chrome, Firefox and Edge passed the four-platform readiness checks, including offline reload, Unicode search and narrow layouts. Separate Chrome checks covered offline search with over 100,000 messages, direct backup writing, offline restore, media hashes and unexpected network requests.
+- In Chrome and Edge the [offline test](tests/pwa-browser.mjs) removed an icon, served invalid replacement bytes, confirmed rejection and then repaired the same cache on reconnection. A separate broken worker update kept the old shell available. The first Edge run timed out waiting for the subsequent good update to install. Three consecutive clean-profile reruns passed without code changes, including the waiting update notice, tab close, database migration and offline relaunch. The intermittent timing issue remains unconfirmed.
+
+### Remaining limitations
+
+Mobile tests used browser emulation. Physical Android and iPhone checks remain pending, including memory pressure, native downloads, codec behavior and installed offline recovery. The 128 MiB warning cannot guarantee a successful download. Old attachment and URL records are not automatically reindexed. Sender and filename comparisons are hints. Check the source before merging. Backup checksums verify integrity and cannot establish authorship, and backups remain unencrypted.
+
+All testing used local builds and synthetic data. No commit, push, deployment or change to indexing was made. Deployment awaits approval.

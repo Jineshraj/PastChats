@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, HardDrive, LockKeyhole, Upload, X } from "lucide-react";
 import { bytes } from "@/core/archive";
-import type { BackupRequest, BackupResponse, Summary } from "@/core/backup";
-import type { Item } from "@/core/library";
+import { emptyBackup, largeDownload, type BackupRequest, type BackupResponse, type Summary } from "@/core/backup";
+import { subtree, type Item } from "@/core/library";
+import { BackupContents } from "./BackupContents";
 import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
 
 type Props={items:Item[]; info:LibraryInfo; initial:string; bookmarks:number; close:()=>void};
@@ -45,6 +46,20 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   const missing=scope!=="root" && !selected;
   const category=scope==="root"?"Library":selected?.kind==="conversation"?"Conversation":"Folder";
   const [direct,setDirect]=useState(false);
+  const [fileName,setFileName]=useState("");
+  const {hasMessages,included,media}=useMemo(()=>{
+    const ids=subtree(items,scope);
+    let hasMessages=false,included=false,media=0;
+    for (const item of items) {
+      if (item.kind!=="conversation" || !item.summary?.count) continue;
+      hasMessages=true;
+      if (!ids.has(item.id)) continue;
+      included=true;
+      media+=item.summary.report?.storedBytes ?? 0;
+    }
+    return {hasMessages,included,media};
+  },[items,scope]);
+  const canStream="showSaveFilePicker" in window;
   const [summary,setSummary]=useState<Summary>();
   const [stage,setStage]=useState("");
   const [percent,setPercent]=useState(0);
@@ -54,9 +69,12 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   useEffect(()=>{
     const dialog=ref.current!;
     dialog.showModal();
-    if (items.every(item=>item.kind==="platform")) dialog.querySelector<HTMLInputElement>(".restore-pick input")?.focus();
+    if (!hasMessages) dialog.querySelector<HTMLInputElement>(".restore-pick input")?.focus();
     return ()=>{worker.current?.terminate(); dialog.close();};
   },[]);
+  useEffect(()=>{
+    if (summary) ref.current?.querySelector<HTMLElement>(".restore-summary")?.focus();
+  },[summary]);
   function finish(message="",error="") {
     worker.current?.terminate();
     worker.current=null;
@@ -101,6 +119,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
     } catch {finish("","Could not start the backup worker. Try again.");}
   }
   async function create() {
+    if (missing || !included) return;
     try {
       const name=filename(category);
       const handle=direct ? await (window as Picker).showSaveFilePicker!({suggestedName:name}) : undefined;
@@ -118,6 +137,8 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
     <div className="backup-body">
       {!busy && !summary && <>
         <section>
+          {!hasMessages && <p>No archived messages yet. Restore a backup or import a chat first.</p>}
+          {hasMessages && <>
           <label>Back up<select value={scope} onChange={e=>{setScope(e.target.value);setNote("");setError("");}}>
             {missing && <option value={scope} disabled>Unavailable · choose another entry</option>}
             <option value="root">Full library</option>
@@ -125,23 +146,32 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
           </select></label>
           {selected && <p><strong><bdi>{selected.name}</bdi></strong> · {[info.numbers.get(scope),info.count(selected),selected.kind==="conversation" && chatDates(selected)].filter(Boolean).join(" · ")}</p>}
           <p>This ZIP is unencrypted. Keep it private.</p>
-          {"showSaveFilePicker" in window && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
+          {!missing && !included && <p role="status">{emptyBackup}</p>}
+          {canStream && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
+          {included && (direct ? <p>Streaming to your chosen file. Check free disk space before saving.</p> :
+            <p role="status" className={media>=largeDownload?"memory-warning":undefined}>
+              {media>=largeDownload && <strong>Large backup · at least {bytes(media)} of saved files. </strong>}
+              Downloads build the full ZIP before saving. Large backups may exhaust phone memory.
+              {media>=largeDownload && (canStream?" Choose direct writing or back up smaller groups.":" Back up smaller groups or use a computer.")}
+            </p>)}
+          </>}
           <div className="backup-actions flex flex-wrap gap-2">
-            <button className="btn primary" disabled={missing} onClick={create}><Download/>{category==="Library"?"Back up full library":category==="Conversation"?"Back up this conversation":"Back up this folder"}</button>
-            <label className="btn restore-pick"><Upload/>Restore backup
+            {hasMessages && <button className="btn primary" disabled={missing || !included} onClick={create}><Download/>{category==="Library"?"Back up full library":category==="Conversation"?"Back up this conversation":"Back up this folder"}</button>}
+            <label className={"btn restore-pick"+(hasMessages?"":" primary")}><Upload/>Restore backup
               <input type="file" accept=".zip,application/zip" aria-label="Choose backup to restore" onChange={e=>{
                 const file=e.target.files?.[0]; e.target.value="";
-                if (file) run({type:"verify",file});
+                if (file) { setFileName(file.name); run({type:"verify",file}); }
               }}/>
             </label>
           </div>
           <p>Chats stay in this browser profile at this site address. Before changing sites, back up your library here and restore it at the new address.</p>
           <p>Backups include parent folders, original messages, saved files, bookmarks and import history. Choose a .pastchats.zip file to review before restoring.</p>
-          <p>Up to 2 GiB and 32,768 entries per backup, including metadata. For larger libraries, save individual chats. Large downloads may need extra memory and disk space.</p>
+          <p>Up to 2 GiB and 32,768 entries per backup, including metadata.{!hasMessages && " Keep unencrypted ZIPs private."}</p>
         </section>
       </>}
-      {summary && !busy && <section className="restore-summary">
+      {summary && !busy && <section className="restore-summary" tabIndex={-1} aria-label="Verified backup details">
         <strong>Verified backup · {new Date(summary.createdAt).toLocaleDateString()}</strong>
+        <BackupContents summary={summary} file={fileName}/>
         <p>{count(summary.folders,"folder")} · {count(summary.chats,"chat")} · {count(summary.messages,"message")} · {count(summary.bookmarks,"bookmark")}</p>
         <p>{count(summary.files,"file")} ({bytes(summary.bytes)}) · estimated space needed {bytes(summary.required)}</p>
         <p>Restores new copies under the original platforms. Conflicting names receive a restored suffix. Nothing is overwritten.</p>

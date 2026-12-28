@@ -1,5 +1,7 @@
 const cacheName = "pastchats-shell-__VERSION__";
 const assets = __FILES__;
+const integrity = __INTEGRITY__;
+let repair;
 
 // The existing /app/ registration owns the cache. The shorter scope only
 // canonicalizes offline bookmarks that would normally need a server redirect.
@@ -20,14 +22,36 @@ function redirectWorkspace(event, path) {
   }
 }
 
+async function missingAssets(cache) {
+  const keys=new Set((await cache.keys()).map(request=>request.url));
+  return assets.filter(path=>!keys.has(location.origin+path));
+}
+
+async function repairShell(cache,missing) {
+  // Refill only this version's allowlist. Refuse redirects, error pages
+  // and assets from a newer deploy while an older tab is still open.
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),15000);
+  try {
+    await cache.addAll(missing.map(path=>new Request(new URL(path,location.origin),{
+      cache:"reload",redirect:"error",integrity:integrity[path],signal:controller.signal
+    })));
+    return !(await missingAssets(cache)).length;
+  } finally { clearTimeout(timer); }
+}
+
 function checkShell(event) {
   const port = event.ports[0];
-  if (event.data !== "check-shell" || !port) return;
+  if (!port || !["check-shell","repair-shell"].includes(event.data)) return;
   event.waitUntil((async () => {
     try {
       const cache = await caches.open(cacheName);
-      const keys = new Set((await cache.keys()).map(request => request.url));
-      port.postMessage(assets.every(path => keys.has(location.origin + path)));
+      const missing=await missingAssets(cache);
+      if (!missing.length) return port.postMessage(true);
+      if (event.data==="check-shell") return port.postMessage(false);
+      port.postMessage("repairing");
+      repair ??= repairShell(cache,missing).finally(()=>{repair=undefined;});
+      port.postMessage(await repair);
     } catch { port.postMessage(false); }
   })());
 }

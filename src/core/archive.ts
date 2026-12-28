@@ -122,33 +122,52 @@ export const cleanPath = (s: string) => s.replace(/\\/g, "/").replace(/[\u200e\u
 export const basename = (s: string) => s.split("/").at(-1)!;
 
 const bareMediaName=/^(?:IMG|VID|PTT|AUD|STK|DOC)-\d+-WA\d+\.\w+$/i;
-const attachedLine=/^(.{1,1024}?)\s*\(file attached\)$/i;
-
-// Copy and share only the caption, never an export marker or filename.
-export function whatsappCaption(text:string) {
-  return text.replace(/[\u200e\u200f]?<attached:[^<>]{1,1024}>/gi,"")
-    .replace(/[^\r\n]+/g,line=>{
-      const value=cleanPath(line);
-      return attachedLine.test(value) || omission.test(value) || bareMediaName.test(value) ? "" : line;
-    }).trim();
+// Only standalone export markers can suppress text. Prose with a marker
+// fragment (or a suffix without a plausible filename) stays in the caption.
+function marker(line:string) {
+  const value=cleanPath(line);
+  if (omission.test(value) || bareMediaName.test(value)) return value;
+  if (value.length>1050) return;
+  const name=(/^<attached:\s*([^<>]+)>$/i.exec(value) ??
+    /^([^<>]+?)\s*\(file attached\)$/i.exec(value))?.[1].trim();
+  if (name && name.length<=1024 && !name.includes(":") && /[^/.\s]\.[\p{L}\p{N}]{1,16}$/u.test(name)) return name;
 }
 
-function* markers(text: string) {
+export function whatsappCaption(text:string) {
+  return text.replace(/[^\r\n]+/g,line=>marker(line) ? "" : line).trim();
+}
+
+function* markers(text:string) {
   for (const [line] of text.matchAll(/[^\r\n]+/g)) {
-    const value = cleanPath(line);
-    for (const m of value.matchAll(/<attached:([^<>]{1,1024})>/gi)) yield m[1].trim();
-    const android = attachedLine.exec(value);
-    if (android) yield android[1].trim();
-    else if (omission.test(value)) yield value;
-    else if (bareMediaName.test(value)) yield value;
+    const name=marker(line);
+    if (name) yield name;
   }
+}
+
+function trimLink(value:string) {
+  const pairs:Record<string,string>={")":"(","]":"[","}":"{"};
+  const balance:Record<string,number>={};
+  for (const [close,open] of Object.entries(pairs)) {
+    let count=0;
+    for (const ch of value) count+=Number(ch===close)-Number(ch===open);
+    balance[close]=count;
+  }
+  let end=value.length;
+  while (end) {
+    const ch=value[end-1];
+    if (balance[ch]>0) balance[ch]--;
+    else if (!/[.,!?;:]/.test(ch)) break;
+    end--;
+  }
+  return value.slice(0,end);
 }
 
 export function* linkNames(text:string, checkLimit?:()=>void) {
   for (const link of text.matchAll(/https?:\/\/[^\s<>"']+/giu)) {
     checkLimit?.();
     if (link[0].length > 8192) continue;
-    yield link[0].replace(/[.,!?;:)\]]+$/, "");
+    const value=trimLink(link[0]);
+    if (/^https?:\/\/./i.test(value)) yield value;
   }
 }
 

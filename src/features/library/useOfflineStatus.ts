@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-type Status = "checking" | "ready" | "unavailable";
+type Status = "checking" | "repairing" | "ready" | "unavailable";
 
 export function useOfflineStatus() {
   const [status,setStatus] = useState<Status>("checking");
@@ -29,7 +29,7 @@ export function useOfflineStatus() {
         return;
       }
       const {port1,port2} = new MessageChannel();
-      const timer = window.setTimeout(() => finish(false),5000);
+      let timer = window.setTimeout(() => finish(false),5000);
       cancelProbe = () => {
         window.clearTimeout(timer);
         port1.close();
@@ -38,8 +38,14 @@ export function useOfflineStatus() {
         cancelProbe();
         setStatus(ok ? "ready" : "unavailable");
       }
-      port1.onmessage = event => finish(event.data === true);
-      try { worker.postMessage("check-shell",[port2]); }
+      port1.onmessage = event => {
+        if (event.data==="repairing") {
+          setStatus("repairing");
+          window.clearTimeout(timer);
+          timer=window.setTimeout(()=>finish(false),18000);
+        } else finish(event.data === true);
+      };
+      try { worker.postMessage(navigator.onLine ? "repair-shell" : "check-shell",[port2]); }
       catch { finish(false); }
     }
     function watchInstall() {

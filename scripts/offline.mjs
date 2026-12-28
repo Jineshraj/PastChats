@@ -28,7 +28,13 @@ const assets = (await readdir("out/_next/static", { recursive: true }))
 const files = ["/app/", "/archive.svg", "/app/manifest.webmanifest", "/app/icon-192.png", "/app/icon-512.png", "/app/import-worker.js", "/app/search-worker.js", "/app/backup-worker.js", ...assets];
 const source = await readFile("scripts/service-worker.js", "utf8");
 const digest = createHash("sha256").update(source);
-for (const path of files) digest.update(await readFile("out" + (path === "/app/" ? "/app/index.html" : path)));
+const integrity={};
+for (const path of files) {
+  const bytes=await readFile("out" + (path === "/app/" ? "/app/index.html" : path));
+  digest.update(bytes);
+  integrity[path]="sha256-"+createHash("sha256").update(bytes).digest("base64");
+}
 const worker = source.replace("__VERSION__", digest.digest("hex").slice(0,16))
+  .replace("__INTEGRITY__", JSON.stringify(integrity))
   .replace("__FILES__", JSON.stringify(files));
 await writeFile("out/app/sw.js", worker);

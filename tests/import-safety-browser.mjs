@@ -118,8 +118,31 @@ try {
         await el("#merge-review input").check();
         await button("Confirm merge").waitFor();
       }
+      const prose="Please call if you like (file attached)";
+      const inline="The reference is <attached: notes> and the cost is $55.";
+      const url="https://example.invalid/Article_(2025)";
+      const incoming=["Ash: "+prose,"Bo: "+inline,"Lee: See ("+url+")."]
+        .map((line,i)=>"31/12/2026, 10:0"+i+" - "+line).join("\n");
+      await choose({name:"Different group.txt",mimeType:"text/plain",buffer:Buffer.from(incoming)},"WhatsApp");
+      await button("Review merge").tap();
+      await fits("#merge-review");
+      const warning=await el("#merge-review").innerText();
+      assert.match(warning,/2 shared · 0 saved only · 1 incoming only/);
+      assert.match(warning,/export name differs/);
+      assert.match(warning,/Different group.txt/);
+      assert.equal(await button("Confirm merge").count(),0);
+      await el("#merge-review input").check();
       await button("Confirm merge").tap();
-      await el(".chat-status").getByText(/^3 messages/).first().waitFor();
+      await el(".chat-status").getByText(/^5 messages/).first().waitFor();
+      await p.getByText(prose,{exact:true}).waitFor();
+      await p.getByText(inline,{exact:true}).waitFor();
+      assert.equal(await el(".file-warning").count(),0);
+      await el(".viewer-nav").getByRole("button",{name:"Links",exact:true}).tap();
+      await el(".link-row").waitFor();
+      assert.equal(await el(".link-row bdi").innerText(),url);
+      await tap(".mobile-parent");
+      await el(".chat-scroll").waitFor();
+      console.log("Two shared senders, no overlap, retained WhatsApp prose and balanced gallery URL passed");
       assert.equal(p.url().split("#")[1],id);
     }
     await tap(".mobile-parent");

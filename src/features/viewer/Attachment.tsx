@@ -5,6 +5,37 @@ import { originalFile } from "@/db/library";
 
 type Props = { id:string; asset:Asset };
 
+async function validOriginal(file:Blob,asset:Asset) {
+  const expected=assetFor(asset.name,asset.index,file.size);
+  const header=new Uint8Array(await file.slice(0,512).arrayBuffer());
+  return file.size===asset.size && expected.mime===asset.mime && expected.kind===asset.kind &&
+    checkHeader(expected,header)==="available";
+}
+
+// Old archives use one flag for both rejected headers and decoder failures.
+// Only inspect visible candidates. Never make a preview URL during this check.
+function LegacyPreview({id,asset,retry}:Props & {retry:()=>void}) {
+  const ref=useRef<HTMLSpanElement>(null);
+  const [status,setStatus]=useState<"checking"|"invalid"|"retry"|"unavailable">("checking");
+  useEffect(()=>{
+    let active=true;
+    const observer=new IntersectionObserver(([entry])=>{
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      originalFile(id,asset.index).then(file=>validOriginal(file,asset))
+        .then(ok=>{if (active) setStatus(ok?"retry":"invalid");})
+        .catch(()=>{if (active) setStatus("unavailable");});
+    });
+    observer.observe(ref.current!);
+    return ()=>{active=false;observer.disconnect();};
+  },[id,asset]);
+  return <>
+    <span ref={ref} role="status">{{checking:"Checking file…",invalid:"File does not match its format",
+      retry:"Preview previously failed",unavailable:"Original unavailable"}[status]}</span>
+    {status==="retry" && <button className="btn" onClick={retry}>Retry preview</button>}
+  </>;
+}
+
 async function thumbnail(blob: Blob) {
   const image = await createImageBitmap(blob);
   try {
@@ -19,7 +50,7 @@ async function thumbnail(blob: Blob) {
   } finally { image.close(); }
 }
 
-function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; failed:(blocked?:boolean)=>void }) {
+function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; failed:(blocked?:boolean,code?:number)=>void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [url,setUrl] = useState("");
   const [text,setText] = useState<string>();
@@ -41,11 +72,9 @@ function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; faile
       // Old versions saved decoder errors as "unsupported". The same flag
       // covers unsafe headers, so a retry must pass the import checks again.
       if (asset.state === "unsupported") {
-        const expected = assetFor(asset.name,asset.index,file.size);
-        const header = new Uint8Array(await file.slice(0,512).arrayBuffer());
+        const valid=await validOriginal(file,asset);
         if (!active) return;
-        if (file.size !== asset.size || expected.mime !== asset.mime || expected.kind !== asset.kind ||
-            checkHeader(expected,header) !== "available") return failed(true);
+        if (!valid) return failed(true);
       }
       if (asset.kind === "document") {
         const snippet = await file.slice(0, 32768).text();
@@ -73,8 +102,8 @@ function LocalPreview({ id, asset, full, failed }: Props & { full:boolean; faile
     {text !== undefined ? <pre dir="auto">{text}</pre> : !url ?
       (image && !full ? <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin"/> : <span>Loading…</span>) :
       image ? <img loading="lazy" decoding="async" src={url} alt={basename(asset.name)} onError={() => failed()}/> :
-      asset.kind === "video" ? <video controls playsInline preload="metadata" src={url} onError={() => failed()}/> :
-      <audio controls preload="metadata" src={url} onError={() => failed()}/>}
+      asset.kind === "video" ? <video controls playsInline preload="metadata" src={url} onError={e => failed(false,e.currentTarget.error?.code)}/> :
+      <audio controls preload="metadata" src={url} onError={e => failed(false,e.currentTarget.error?.code)}/>}
   </div>;
 }
 
@@ -86,12 +115,13 @@ function LinkRow({ name }: { name:string }) {
 }
 
 export function Attachment({id,asset}:Props) {
-  const [preview,setPreview] = useState<"initial" | "failed" | "retry" | "blocked">("initial");
+  const [preview,setPreview] = useState<"initial" | "failed" | "retry" | "blocked" | "codec">("initial");
   const [downloadError,setDownloadError] = useState(false);
   const [full,setFull] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
-  const unsupported = useCallback((blocked = false) => setPreview(blocked ? "blocked" : "failed"),[]);
-  const failed = preview === "failed" || preview === "blocked";
+  const unsupported = useCallback((blocked=false,code?:number) =>
+    setPreview(blocked ? "blocked" : code===4 ? "codec" : "failed"),[]);
+  const failed = preview === "failed" || preview === "blocked" || preview==="codec";
   const state = failed ? "unsupported" : preview === "retry" ? "available" : asset.state;
   const downloadable = state === "available" || state === "unsupported";
   if (asset.kind === "link") return <LinkRow name={asset.name}/>;
@@ -109,12 +139,14 @@ export function Attachment({id,asset}:Props) {
     } catch { setDownloadError(true); }
   }
   const label = { missing:"Missing attachment", ambiguous:"Ambiguous filename", corrupt:"Corrupt ZIP entry",
-    unsupported:"Preview unsupported", available:"" }[state];
-  const canRetry = preview === "failed" || (preview === "initial" && asset.state === "unsupported" &&
-    asset.size > 0 && asset.mime !== "application/octet-stream" && asset.kind !== "document");
+    unsupported:preview==="failed" ? "Preview failed" : preview==="codec" ? "Playback unsupported in this browser" :
+      preview==="blocked" ? "File does not match its format" : !asset.size ? "Empty file" : "No preview for this format", available:"" }[state];
+  const inspect = preview === "initial" && asset.state === "unsupported" &&
+    asset.size > 0 && asset.mime !== "application/octet-stream" && asset.kind !== "document";
+  const retry=()=>setPreview("retry");
   const warning = label && <div className="file-warning">
-    <TriangleAlert/><span role="status">{preview === "failed" ? "Preview failed" : label}</span>
-    {canRetry && <button className="btn" onClick={() => setPreview("retry")}>Retry preview</button>}
+    <TriangleAlert/>{inspect ? <LegacyPreview id={id} asset={asset} retry={retry}/> : <span role="status">{label}</span>}
+    {preview==="failed" && <button className="btn" onClick={retry}>Retry preview</button>}
   </div>;
   const save = downloadable && <button title="Download original" aria-label={"Download " + name} onClick={download}><Download/></button>;
   const expand = () => { setFull(true); modal.current?.showModal(); };

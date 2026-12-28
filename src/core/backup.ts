@@ -19,7 +19,11 @@ export type Manifest={
   folders:Folder[]; chats:{chat:Conversation; assets:number; bookmarks:number}[];
   entries:{path:string; size:number; sha256:string}[];
 };
-export type Summary={folders:number; chats:number; messages:number; files:number; bytes:number; bookmarks:number; required:number; createdAt:number};
+export type BackupItem=Pick<Folder|Conversation,"id"|"name"|"parentId"|"kind"|"platform"> & {restoredName:string};
+export type Summary={folders:number; chats:number; messages:number; files:number; bytes:number; bookmarks:number; required:number; createdAt:number;
+  scope:string; contents:BackupItem[]};
+export const emptyBackup="No archived messages in this selection. Choose a chat or folder with messages.";
+export const largeDownload=128*1024**2;
 export type BackupRequest=
   | {type:"export"; scope:string; handle?:FileSystemFileHandle}
   | {type:"verify"; file:File}
