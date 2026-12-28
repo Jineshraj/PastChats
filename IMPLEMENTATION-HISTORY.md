@@ -1473,3 +1473,51 @@ The backup regression initially passed. During the final rerun Chrome aborted a 
 The workspace must have successfully cached the updated build before offline use. Website availability follows the browser’s online indicator, which cannot establish that a particular site is reachable. The public homepage and external links still require connectivity. Actual clock labels can vary with the device’s timezone data. The test used Chrome touch emulation and synthetic archives. Physical Android and iPhone behavior, Safari, screen readers and real native sharing destinations still need device checks.
 
 Phase 4 was tested locally. No deployment, commit or push was performed.
+
+## Phase 5 import and backup safeguards
+
+### Choosing a WhatsApp date order
+
+On a short phone screen, the ambiguous-date warning could be visible while the control that resolved it was further down the form. The disabled import button gave little indication of what to do next. The [import dialog](src/features/import/ImportDialog.tsx) now puts the date order immediately after the preview warnings and before the sample messages. If a choice is required, the control expands, receives focus and scrolls into view. Changing the order reruns the parser on the original file and recalculates any merge comparison. Automatic detection and manual overrides remain available. An unresolved date still blocks saving.
+
+### Reviewing a possible wrong-chat merge
+
+A user could choose another WhatsApp conversation with a similar name and permanently append the wrong history. A common participant might be the phone owner. A large amount of date overlap can also be misleading when two histories have no matching messages.
+
+- [Merge review](src/core/merge.ts) compares distinct sender names after trimming, Unicode normalization and case conversion. It uses the existing exact comparison of the saved ending against the incoming beginning. The original text, timestamps and names remain intact.
+- Review is required when no names match, there are too few names to compare, or just one name matches without a matching sequence. It also warns when incoming dates go backwards without a matching sequence. The [review panel](src/features/import/ImportSafety.tsx) shows both date ranges and sample names, explains the risk and requires an explicit check before **Confirm merge** becomes available.
+- Selecting another file, destination conversation or date order clears the approval. The [worker](src/workers/import.worker.ts) also rejects a save missing the required decision. Existing duplicate skipping and missing-file recovery stay separate and optional. A merge still appends rows in source order and cannot be undone.
+
+### Reviewing files without a matching message
+
+A WhatsApp ZIP may contain unrelated documents, duplicate filenames or even another export. Previously these files could become part of the local archive and subsequent backups without the user realizing it. The preview now reports the number and combined size of unlinked files. **Review files** brings the user to a choice between excluding and keeping them. Neither is selected initially. The expandable list shows paths and sizes, starting with 25 entries to avoid building thousands of rows on a phone.
+
+Skipping overlapping messages can leave a previously linked attachment unused. A second reference in the retained messages can keep it linked. An explicit recovery can also use that file to repair an existing missing attachment. The preview accounts for these cases and resets the file decision when those options change. Choosing exclusion updates the count and storage estimate. The worker checks available storage again before saving.
+
+[The database writer](src/db/library.ts) resolves references against the full list before filtering. Removing one of two matching filenames too early could make an ambiguous reference look unique. Excluded originals are skipped during attachment extraction. Retained files use their original ZIP positions for reading and receive contiguous archive indexes when stored. This keeps messages, galleries and restored backups aligned. The changes require no database migration or change to the portable backup format.
+
+### Making backup scope explicit
+
+The general **Backup & storage** entry could silently preselect the open folder or chat when the user intended to protect the whole library. It now opens on **Full library**. Named folder and conversation actions still preselect their own entries. The [backup dialog](src/features/backup/BackupDialog.tsx) spells out the scope on the action button, identifies storage totals as library-wide and clears stale feedback when the selection changes.
+
+Both the normal download and the direct disk picker use a scope and local timestamp, for example `PastChats-Folder-2026-12-21-142530.pastchats.zip`. The other scope labels are `Library` and `Conversation`. Names of chats, people and folders are omitted from the suggested filename. The ZIP itself still contains private data and is unencrypted.
+
+### Problems found during verification
+
+- The existing quota test initially failed before its simulated second file write. Its synthetic ZIP contains an unlinked file and the old test sent no decision. [The worker test](tests/storage.test.mjs) now checks that omitting the decision is rejected, explicitly chooses to keep files for the quota and cancellation runs, and separately checks that a risky merge cannot bypass review.
+- The old recovery test clicked the first and last checkboxes. Skipping a message can introduce another file choice between those clicks. [The backup regression](tests/backup-browser.mjs) now selects the named skip and recovery controls and checks that the recovery removes the unlinked-file prompt.
+- The first phone check looked for a desktop-only count. The mobile footer includes a separator before the read-only label, so the assertion now checks the visible mobile count. The ZIP check also initially expected nine files at preview. There are eleven candidates, ten after excluding one, then a damaged file fails extraction. The test now distinguishes the preview count from successfully stored originals.
+
+### Local verification
+
+The static beta build and TypeScript check passed. All 76 automated tests passed with no skips. [Import safety tests](tests/import-safety.test.mjs) cover matching and mismatched names, Malayalam, missing names, earlier dates, reused attachments, exclusions and recovery. A synthetic ZIP with duplicate basenames, an unrelated JSON file, a linked text file and a web link exercised the archive reader, database, backup verification and restore. Only the linked original was requested during attachment extraction. Its contents and index survived restore, the ambiguous reference remained ambiguous and the unrelated file was absent. [The merge tests](tests/backup.test.mjs) also check that skipping an overlapping row and excluding its file leaves the original missing reference intact.
+
+[Mobile import and backup checks](tests/import-safety-browser.mjs) used synthetic exports and an isolated Chrome profile. After service worker activation the browser went offline and reloaded. WhatsApp at 320 × 568, Telegram at 375 × 568, Messenger at 360 × 568 and Instagram at 390 × 568 each completed an import and three downloads. All twelve scope selections, action labels and suggested filenames matched. The WhatsApp run also checked the required date control, replacement of a file after merge approval, explicit confirmation, the resulting message count, filename review and exclusion. Screenshots stayed in the ignored local cache.
+
+The existing Chrome suites covered nested and empty conversations, mobile Back, repeat imports, library actions, reader settings, galleries, search over 105,000 messages, bookmarks, sharing, offline refresh, migration, update handling, backup integrity and restoration. The automated axe audit reported no violations on the screens it checked, including the unlinked-file review.
+
+### Remaining limits
+
+Name, date and overlap comparisons are hints. They cannot establish that two conversations belong together. The user still decides whether to merge. Unlinked files are reviewed as a group. Keep the source export in case a file is needed later. Exclusion does not remove files already in an older import or backup. Suggested filenames use the device clock to the second and can repeat. Browsers and operating systems may rename downloads. The checks used Chrome touch emulation. Physical Android and iPhone devices, Safari, screen readers and native file pickers still need hands-on checks.
+
+Phase 5 was tested locally. No deployment, commit or push was performed.

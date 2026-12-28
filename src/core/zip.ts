@@ -142,7 +142,7 @@ export async function readWhatsAppZip(archive:ChatZip, order:DateChoice, signal:
       if (warnings.some(w => w.reason === WARNING_DUPLICATE_FILENAME)) {
         parsed.preview.warnings.push("Duplicate file paths found. Files are kept separately and ambiguous references stay unlinked.");
       }
-      if (candidates.length > 1) parsed.preview.warnings.push("Multiple text files found. Using " + transcript + ". Other files appear in Documents.");
+      if (candidates.length > 1) parsed.preview.warnings.push("Multiple text files found. Using " + transcript + ". Review the remaining files before importing.");
       return {
         ...parsed, assets, transcript, textSize: blob.size,
         close,

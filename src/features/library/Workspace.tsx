@@ -31,7 +31,7 @@ export default function Workspace() {
   const [dialog, setDialog] = useState<Dialog>();
   const [importing, setImporting] = useState<{destination:string; here:boolean; pinnedChat?:Conversation}>();
   const [backup,setBackup]=useState<string>();
-  const openBackup=(id= current?.id ?? "root")=>{setMobile(false); closeFinder(); setBackup(id);};
+  const openBackup=(id="root")=>{setMobile(false); closeFinder(); setBackup(id);};
   const [prefs, setPrefs] = useState(initial);
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);

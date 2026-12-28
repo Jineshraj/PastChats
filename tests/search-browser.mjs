@@ -39,6 +39,7 @@ try {
   async function load(file) {
     await click('.rail-actions button');
     await el('input[type=file]').setInputFiles(file);
+    if (file==="tests/fixtures/Family.zip") await page.getByLabel("Keep unlinked files").check();
     await click(".import-dialog .primary");
     await el(".chat-scroll article").first().waitFor({timeout:90000});
   }

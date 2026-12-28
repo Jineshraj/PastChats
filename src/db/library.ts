@@ -4,7 +4,7 @@ import type { StructuredChat, StructuredPlatform } from "../core/parsers/structu
 import type { SavedMessage } from "@/core/import";
 import type { Preview } from "@/core/parsers/whatsapp";
 import { ArchiveError, linkNames, matchAssets, report, type ArchiveMessage, type Asset, type Inventory, type Group } from "../core/archive.ts";
-import { overlapMatcher, recoverable, type MergePlan } from "../core/merge.ts";
+import { mergeReview, overlapMatcher, recoverable, type MergePlan } from "../core/merge.ts";
 import { initialFolders, pathTo, planChange, type Action, type Conversation, type Folder, type Item, type ImportRecord } from "../core/library.ts";
 import { ROWS } from "../core/backup.ts";
 import { portableBudget } from "../core/portability.ts";
@@ -196,7 +196,7 @@ const fileAssets = (inv:Inventory)=>inv.assets.filter(a=>a.kind!=="link" && a.st
 const chatAssets = (id:string)=>db.assets.where(":id").between([id,0],[id,Infinity]).toArray();
 
 export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inventory, signal:AbortSignal,
-  progress:(percent:number,stage:string)=>void):Promise<MergePlan> {
+  progress:(percent:number,stage:string)=>void, preview:Preview):Promise<MergePlan> {
   const chat = await db.conversations.get(id);
   if (!chat || chat.platform!=="whatsapp") throw new ArchiveError("Destination conversation unavailable.");
   const count=chat.summary?.count ?? 0;
@@ -207,8 +207,9 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
     progress(Math.floor(100*i/count),"Checking overlap");
     overlap=scan(await messageRange(id,i,Math.min(count,i+PAGE)));
   }
-  const recover=recoverable(await chatAssets(id),fileAssets(inv)).size;
-  return {id,revision:chat.imports?.length ?? 0,count,overlap,recover,
+  const recoveryIndexes=[...recoverable(await chatAssets(id),fileAssets(inv)).keys()];
+  return {id,revision:chat.imports?.length ?? 0,count,overlap,recover:recoveryIndexes.length,recoveryIndexes,
+    review:chat.summary ? mergeReview(chat.summary,preview,overlap) : undefined,
     last:incoming[overlap-1]?.text.slice(0,120),next:incoming[overlap]?.text.slice(0,120)};
 }
 
@@ -217,7 +218,7 @@ export async function previewMerge(id:string, incoming:ArchiveMessage[], inv:Inv
 export async function saveImport(name: string, parentId: string, preview: Preview, messages: ArchiveMessage[],
   signal: AbortSignal, progress: (percent: number, stage: string) => void,
   inventory: Inventory, read?: (asset: Asset, onBytes: (n:number)=>void) => Promise<Blob | null>, source?:ImportRecord,
-  merge?:MergePlan, recover=false, platform:"whatsapp"|StructuredPlatform="whatsapp", emptyId?:string) {
+  merge?:MergePlan, recover=false, platform:"whatsapp"|StructuredPlatform="whatsapp", emptyId?:string, excludeUnlinked=false) {
   const { samples, needsChoice, ...summary } = preview;
   if (needsChoice || summary.start === null || summary.count !== messages.length) throw Error("Invalid preview");
   return db.transaction("rw", [db.folders, db.conversations, db.messages, db.assets, db.files, db.searchPages], async () => {
@@ -245,6 +246,12 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       messages=messages.slice(skip).map(({attachments,...row},i)=>({...row,sequence:start+i}));
       const files=fileAssets(inventory).map(a=>({...a,references:0}));
       inventory={...inventory,assets:matchAssets(messages,files,inventory.transcript)};
+    }
+    // Match against the complete file list first so excluding duplicate paths
+    // never turns an ambiguous reference into a false match. Keep recoveries.
+    if (excludeUnlinked && platform==="whatsapp") {
+      const assets=inventory.assets.filter(a=>a.references || targets.has(a.index));
+      inventory={...inventory,assets,fileBytes:assets.reduce((sum,a)=>sum+a.size,0)};
     }
     // The parsers share asset objects with the rows. Wait for timestamp sorting
     // and any WhatsApp overlap removal before recording the first occurrence.

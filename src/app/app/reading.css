@@ -40,6 +40,11 @@
   & .import-dialog p svg { margin-top:3px }
   & .import-dialog .memory-warning { border-left:2px solid #be862d; padding-left:10px }
   & .import-dialog .import-warnings { max-height:18dvh; overflow:auto }
+  & .import-review { min-width:0; overflow-wrap:anywhere; padding:10px 12px; border:1px solid var(--edge); border-left:3px solid #be862d; border-radius:6px }
+  & .import-review legend { padding:0 4px; font-weight:500 }
+  & .import-review .check { min-height:44px; font-size:13px }
+  & .import-review li { font-size:12px; padding:3px 0 }
+  & .import-dialog .date-options select { min-height:44px }
   & .import-dialog .import-footer { flex:none; flex-wrap:wrap }
   & .import-footer .destination { display:flex; align-items:center; gap:6px; flex:1 0 100%; min-width:0; font-size:13px }
   & .import-footer button.destination { min-height:34px }

@@ -1,5 +1,5 @@
 import { localDate, localStamp, localZone } from "@/core/time";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FileText, Import, LockKeyhole, Pencil, TriangleAlert, X } from "lucide-react";
 import type { Conversation, Item } from "@/core/library";
 import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
@@ -7,13 +7,14 @@ import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whats
 import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
 import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
-import type { MergePlan } from "@/core/merge";
+import { spaceWithout, unlinkedFiles, type MergePlan, type UnlinkedFile } from "@/core/merge";
+import { FileReview, MergeWarning } from "./ImportSafety";
 import { bytes, type Report } from "@/core/archive";
 
 type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
-function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean }) {
+function PreviewDetails({ preview: p, local, children }: { preview: Preview; local:boolean; children?:ReactNode }) {
   const [limit,setLimit]=useState(100);
   return <div className="import-results grid gap-3">
     <div className="stats">
@@ -25,6 +26,7 @@ function PreviewDetails({ preview: p, local }: { preview: Preview; local:boolean
     {p.warnings.length > 0 && <div className="import-warnings" role="status">
       {p.warnings.map(w => <p key={w}><TriangleAlert/>{w}</p>)}
     </div>}
+    {children}
     <details><summary>{p.samples.length?"Preview messages and participants":"Participants and import details"}</summary>
     <p>{p.system} system · {p.unknown} unrecognized · {orders[p.order]}</p>
     {!!p.participants.length && <details><summary>Participants · {p.participants.slice(0, 4).join(", ")}{p.participants.length > 4 && "…"}</summary>
@@ -73,6 +75,9 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   const [preview, setPreview] = useState<Preview>();
   const [target,setTarget]=useState(mergeId);
   const [merge,setMerge]=useState<MergePlan>();
+  const [confirmed,setConfirmed]=useState(false);
+  const [files,setFiles]=useState<UnlinkedFile[]>([]);
+  const [unlinked,setUnlinked]=useState<"keep"|"exclude">();
   const [skip,setSkip]=useState(false);
   const [recover,setRecover]=useState(false);
   const chats=items.filter((i):i is Conversation=>i.kind==="conversation" && i.platform==="whatsapp");
@@ -90,6 +95,8 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   }, []);
 
   function fail(reason: string) {
+    setMerge(undefined);
+    setFiles([]);
     setCatalog(undefined);
     setError(reason);
     setStatus("idle");
@@ -115,6 +122,9 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
     setMerge(undefined);
     setSkip(false);
     setRecover(false);
+    setConfirmed(false);
+    setFiles([]);
+    setUnlinked(undefined);
     setOrder(choice);
     setFile(input);
     setPreview(undefined);
@@ -150,6 +160,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
               if (!customTitle.current) setTitle(data.batch.name);
               setTarget("");
             }
+            setFiles(data.files ?? []);
             setReport(data.report); setPreview(data.preview); setMerge(data.merge); setStatus("idle"); return;
           case "cancelled": return close();
           case "failed":
@@ -176,7 +187,26 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
     worker.current?.postMessage({ type: "cancel" } satisfies ImportRequest);
   }
   const picking=catalog && !preview;
-  const fileCount=report ? report.counts.available+report.counts.unsupported : 0;
+  const loose=useMemo(()=>unlinkedFiles(files,skip,recover),[files,skip,recover]);
+  const excluding=unlinked==="exclude";
+  const fileCount=report ? report.counts.available+report.counts.unsupported-(excluding?loose.length:0) : 0;
+  const estimated=report && excluding ? spaceWithout(report.estimated,loose) : report?.estimated ?? 0;
+  const insufficient=report?.available!==undefined && estimated>report.available;
+  const review=merge?.review?.reasons.length ? merge.review : undefined;
+  const dateRequired=platform==="whatsapp" && preview && (preview.needsChoice || preview.start===null);
+  const pending=review && !confirmed ? "merge" : loose.length && !unlinked ? "file" : undefined;
+  function revealReview() {
+    const section=dialog.current?.querySelector<HTMLElement>("#"+pending+"-review");
+    section?.querySelector("input")?.focus({preventScroll:true});
+    section?.scrollIntoView({block:"center"});
+  }
+  useEffect(()=>{
+    if (dateRequired) {
+      const select=dialog.current?.querySelector<HTMLSelectElement>(".date-options select");
+      select?.focus({preventScroll:true});
+      select?.scrollIntoView({block:"nearest"});
+    }
+  },[dateRequired,preview]);
   const pinned=pinnedChat ?? (!preview ? openedFolder : undefined);
   // A filename and size match is only a hint. Never skip messages based on it.
   const possibleRepeat=preview && !emptyChat && !target && file && items.some(item=>
@@ -192,7 +222,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   const conflicts=preview && !existing && folder ? info.conflicts(folder,batchCount>1 ? batchNames : [title]) : 0;
   const destinationReady=!changed && selected && (emptyChat ? platform===emptyChat.platform && batchCount<=1 :
     target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && selected.kind!=="conversation");
-  const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && status==="idle";
+  const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && !pending && !insufficient && status==="idle";
   function changeDestination() {
     const select=target ? targetSelect.current : folderSelect.current;
     select?.focus({preventScroll:true});
@@ -211,7 +241,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
       setStage("Checking storage");
       setPercent(0);
       worker.current?.postMessage({ type: "save", name: emptyChat?.name ?? title.trim(), parentId: emptyChat?.parentId ?? folder,
-        emptyId:emptyChat?.id, skip, recover } satisfies ImportRequest);
+        emptyId:emptyChat?.id, skip, recover, confirmMismatch:confirmed, unlinked } satisfies ImportRequest);
     }}>
       <div className="flex items-center justify-between">
         <h2 id="import-title">{catalog || preview ? "Import "+platforms[platform]+(catalog && batchCount!==1?" chats":" chat") : "Import chat"}</h2>
@@ -246,13 +276,20 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         {error && <p role="alert">{error}</p>}
         {mixed.length>0 && file && <div className="grid gap-2">
           <strong>{pinnedChat?"Confirm the export platform":"Which app created this export?"}</strong>
-          {mixed.includes("whatsapp")?<p>WhatsApp keeps all other files in the ZIP, including unrelated data.</p>:
+          {mixed.includes("whatsapp")?<p>For WhatsApp, review any unlinked files before importing.</p>:
             <p>These apps can use the same file names and message format.</p>}
           <div className="flex gap-2 flex-wrap">
             {mixed.filter(kind=>!pinnedChat || kind===pinnedChat.platform).map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto",mergeId,kind,parts)}>{platforms[kind]}</button>)}
           </div>
         </div>}
-        {preview && <PreviewDetails preview={preview} local={platform==="instagram"}/>}
+        {preview && <PreviewDetails preview={preview} local={platform==="instagram"}>
+          {platform==="whatsapp" && file && <details className="date-options" open={!!dateRequired}>
+            <summary>{dateRequired?"Choose date order":"Date order · "+preview.order}</summary>
+            <label><span className="sr-only">Date order</span><select disabled={saving} value={order} onChange={e=>read(file,e.target.value as DateChoice,target,format)}>
+              {Object.entries(orders).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+            </select></label>
+          </details>}
+        </PreviewDetails>}
         {picking && <ChatPicker platform={platform} chats={catalog} single={!!emptyChat} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
         {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
           onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
@@ -274,13 +311,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
               {!folder && <option value="" disabled>Choose a folder</option>}
               {folders.map(f => <option key={f.id} value={f.id}>{info.path(f)}</option>)}
             </select></label>}
-          {platform==="whatsapp" && <details className="date-options" key={preview?.needsChoice?"required":"optional"}
-            open={!!preview?.needsChoice || preview?.start===null}>
-            <summary>{preview?.needsChoice?"Choose date order": "Date order · "+(preview?.order ?? orders[order])}</summary>
-            <label><span className="sr-only">Date order</span><select disabled={saving} value={order} onChange={e => read(file, e.target.value as DateChoice,target,format)}>
-              {Object.entries(orders).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
-            </select></label>
-          </details>}
+          {review && !dateRequired && <MergeWarning review={review} preview={preview} confirmed={confirmed} change={setConfirmed} disabled={saving}/>}
           {preview && merge && <div className="import-summary grid gap-2">
             <strong>Merge preview</strong>
             <p>{merge.count} existing · {merge.overlap} possible duplicates · {preview.count-(skip?merge.overlap:0)} to append</p>
@@ -290,15 +321,16 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
                 <p>Last match · {merge.last}</p>
                 {merge.next && <p>Next · {merge.next}</p>}
               </details>
-              <label className="check"><input type="checkbox" disabled={saving} checked={skip} onChange={e=>setSkip(e.target.checked)}/>Skip the first {merge.overlap} matching messages</label>
+              <label className="check"><input type="checkbox" disabled={saving} checked={skip} onChange={e=>{setSkip(e.target.checked);setUnlinked(undefined);}}/>Skip the first {merge.overlap} matching messages</label>
             </>}
-            {!!merge.recover && <label className="check"><input type="checkbox" disabled={saving} checked={recover} onChange={e=>setRecover(e.target.checked)}/>Recover up to {merge.recover} missing attachments by unique filename</label>}
-            {!!report?.fileBytes && <p>Skipping messages keeps their files and may duplicate media.</p>}
+            {!!merge.recover && <label className="check"><input type="checkbox" disabled={saving} checked={recover} onChange={e=>{setRecover(e.target.checked);setUnlinked(undefined);}}/>Recover up to {merge.recover} missing attachments by unique filename</label>}
+            {!!report?.fileBytes && <p>Keeping repeated files may duplicate media.</p>}
             <p>If the chat would exceed backup limits, the merge stops without saving.</p>
           </div>}
+          {!!loose.length && !dateRequired && <FileReview files={loose} value={unlinked} change={setUnlinked} disabled={saving}/>}
           {preview && report && <div className="import-summary">
             {(report.transcript || report.counts.missing>0 || report.groups.Links>0) && <p>{report.transcript && <bdi>{report.transcript} · </bdi>}{fileCount} {fileCount===1?"file":"files"} · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} {report.groups.Links===1?"link":"links"}</p>}
-            <p>Estimated space {bytes(report.estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " available"}</p>
+            <p>Estimated space {bytes(estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " available"}</p>
           </div>}
         </>}
         <p className="flex gap-2"><LockKeyhole/>Keep the original file. Browser storage can be erased.</p>
@@ -321,8 +353,11 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         </>}
         {merge && status==="idle" && <p className="basis-full" role="status">{merge.overlap && !skip ? merge.overlap+" possible duplicates will be kept. " : ""}Merging cannot be undone.</p>}
         {status !== "idle" && <span role="status">{status === "cancelling" ? "Cancelling…" : stage + " " + percent + "%"}<progress max={100} value={percent}/></span>}
+        {insufficient && !pending && <p className="basis-full" role="alert">Not enough browser storage for these files.</p>}
         <button className="btn ml-auto" type="button" onClick={cancel} disabled={status === "cancelling"}>Cancel</button>
-        <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":batchCount>1?"Import "+batchCount+" chats":conflicts?"Keep both":"Import chat"}</button>
+        {pending && !dateRequired && status==="idle" ?
+          <button type="button" className="btn primary" onClick={revealReview}>{pending==="merge"?"Review merge":"Review files"}</button> :
+          <button className="btn primary" disabled={picking?!selection.size || status!=="idle":!ready}>{picking?"Preview":target?"Confirm merge":batchCount>1?"Import "+batchCount+" chats":conflicts?"Keep both":"Import chat"}</button>}
       </div>}
     </form>
   </dialog>;

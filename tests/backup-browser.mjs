@@ -78,15 +78,19 @@ try {
   await page.getByLabel("Import into").selectOption({index:1});
   await page.getByText("Merge preview",{exact:true}).waitFor();
   assert.equal(await el(".import-dialog .check input:checked").count(),0);
-  await el(".import-dialog .check input").first().check();
-  await el(".import-dialog .check input").last().check();
+  await page.getByLabel(/Skip the first/).check();
+  await page.getByLabel(/Recover up to/).check();
+  assert.equal(await el("#file-review").count(),0);
   await save();
   await page.locator(".chat-tools").getByText("2 messages",{exact:true}).waitFor();
   await el(".image-open img").first().waitFor();
   await choose("tests/fixtures/Family.zip");
+  await page.getByLabel("Keep unlinked files").check();
   await save();
   if (large) {
     await choose("tests/fixtures/large.zip");
+    await el(".import-results").waitFor();
+    if (await el("#file-review").count()) await page.getByLabel("Keep unlinked files").check();
     await save();
     await page.getByText("10,000 messages",{exact:true}).waitFor();
   }
@@ -99,7 +103,8 @@ try {
   await page.evaluate(()=>{
     window.showSaveFilePicker=async()=> (await navigator.storage.getDirectory()).getFileHandle("test.pastchats.zip",{create:true});
   });
-  await backup();
+  await click('header .actions-trigger');
+  await page.getByRole("button",{name:"Back up conversation",exact:true}).click();
   await el(".backup-dialog .check input").check();
   await click(".backup-dialog .primary");
   await page.getByText("Backup saved to disk.",{exact:true}).waitFor({timeout:90000});
@@ -117,7 +122,7 @@ try {
   console.log("Single chat streamed and verified",direct,"bytes");
   await close();
   await backup();
-  await el(".backup-dialog select").selectOption("root");
+  assert.equal(await el(".backup-dialog select").inputValue(),"root");
   if (large) {
     await click(".backup-dialog .primary");
     await page.locator(".backup-dialog").getByText("Cancel",{exact:true}).click();

@@ -85,6 +85,7 @@ try {
     await tap('.file-row [title="'+platform+'"]');
     await button("Import here").tap();
     await choose(file,platform);
+    if (platform==="WhatsApp") await p.getByLabel("Keep unlinked files").check();
     await tap(".import-dialog .primary");
     await el(".chat-scroll article").first().waitFor();
     const chat=p.url();

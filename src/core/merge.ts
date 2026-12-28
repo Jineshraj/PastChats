@@ -1,4 +1,5 @@
 import { basename, cleanPath, type ArchiveMessage, type Asset } from "./archive.ts";
+import type { Preview } from "./parsers/whatsapp.ts";
 
 // Occurrences matter. Only propose a contiguous suffix/prefix alignment.
 // The failure table avoids quadratic comparisons on long runs of identical rows.
@@ -42,5 +43,46 @@ export function recoverable(old:Asset[], files:Asset[]) {
 
 export type MergePlan = {
   id:string; revision:number; count:number; overlap:number; recover:number;
+  recoveryIndexes:number[];
+  review?:ReturnType<typeof mergeReview>;
   last?:string; next?:string;
 };
+
+type Details=Pick<Preview,"participants"|"start"|"end">;
+// Sender names are hints only. A single common sender may be the phone owner.
+export function mergeReview(existing:Details, incoming:Details, overlap:number) {
+  const key=(s:string)=>s.trim().normalize().toLowerCase();
+  const old=new Set(existing.participants.map(key).filter(Boolean));
+  const names=new Set(incoming.participants.map(key).filter(Boolean));
+  let shared=0;
+  for (const name of names) if (old.has(name)) shared++;
+  const earlier=existing.end!==null && incoming.start!==null && incoming.start<existing.end;
+  const reasons:string[]=[];
+  if (!shared) reasons.push(old.size && names.size ? "No participant names match." : "There are too few names to compare.");
+  else if (shared===1 && !overlap) reasons.push("Only one name matches. It could be yours.");
+  if (!overlap && earlier) reasons.push("The incoming messages start before the last saved date and will be appended at the end.");
+  if (!overlap && reasons.length) reasons.unshift("No matching messages at the end of the saved chat.");
+  // The comparison shows three names and an ellipsis if there are more.
+  return {reasons,shared,start:existing.start,end:existing.end,names:existing.participants.slice(0,4)};
+}
+
+// Only send file metadata across the worker boundary. The original ZIP indexes
+// stay in the worker until extraction. Skipping a prefix can orphan more files.
+export type UnlinkedFile={name:string;size:number;afterSkip:boolean;recoverable:boolean};
+export function reviewFiles(files:Asset[],messages:ArchiveMessage[],merge?:MergePlan) {
+  const overlap=merge?.overlap ?? 0;
+  const retained=new Set<number>();
+  if (overlap) for (let i=overlap;i<messages.length;i++)
+    for (const asset of messages[i].attachments ?? []) retained.add(asset.index);
+  const recovery=new Set(merge?.recoveryIndexes);
+  return files.filter(a=>!a.references || (overlap && !retained.has(a.index)))
+    .map(a=>({name:a.name,size:a.size,afterSkip:!!a.references,recoverable:recovery.has(a.index)}));
+}
+
+export function unlinkedFiles(files:UnlinkedFile[],skip:boolean,recover:boolean) {
+  return files.filter(f=>(skip || !f.afterSkip) && !(recover && f.recoverable));
+}
+
+export function spaceWithout(estimate:number, excluded:UnlinkedFile[]) {
+  return estimate-Math.floor(excluded.reduce((n,f)=>n+f.size,0)*1.1)-excluded.length*2048;
+}

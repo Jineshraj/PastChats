@@ -4,7 +4,7 @@ import type { Platform } from "@/core/platforms";
 import { openTelegram, telegramEntries } from "@/core/parsers/telegram";
 import { parseWhatsApp } from "@/core/parsers/whatsapp";
 import { previewMerge, recordMeasurements, saveImport, saveCollection } from "@/db/library";
-import type { MergePlan } from "@/core/merge";
+import { reviewFiles, spaceWithout, unlinkedFiles, type MergePlan, type UnlinkedFile } from "@/core/merge";
 import { inspectZip, readWhatsAppZip, type ChatZip, transcriptLimit, messageLimit } from "@/core/zip";
 import { ArchiveError, cleanPath, matchAssets, report, storageCheck, type Inventory } from "@/core/archive";
 import type { ImportRequest, ImportResponse } from "@/core/import";
@@ -59,6 +59,7 @@ async function choose(selection:number[],repair=true) {
 let inventory: Inventory;
 let parseTime = 0;
 let merge:MergePlan | undefined;
+let files:UnlinkedFile[]=[];
 let file:File;
 
 self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
@@ -130,10 +131,13 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       const fileBytes = zip?.assets.reduce((sum, a) => sum + a.size,0) ?? 0;
       const estimated = Math.ceil(fileBytes * 1.1 + (zip?.textSize ?? data.file.size)*4 +
         512 * parsed.messages.length + assets.length*2048 + 1024*1024);
-      inventory = { transcript:zip?.transcript, assets, fileBytes, estimated, available:storageCheck(estimated,await estimate()) };
-      merge=data.target ? await previewMerge(data.target,parsed.messages,inventory,controller.signal,progress) : undefined;
+      inventory = { transcript:zip?.transcript, assets, fileBytes, estimated };
+      merge=data.target ? await previewMerge(data.target,parsed.messages,inventory,controller.signal,progress,parsed.preview) : undefined;
+      files=reviewFiles(zip?.assets ?? [],parsed.messages,merge);
+      // Let the user remove unlinked files before the final quota check.
+      inventory.available=storageCheck(spaceWithout(estimated,files),await estimate());
       parseTime = performance.now()-started;
-      send({ type:"preview", preview:parsed.preview, report:report(inventory),merge });
+      send({ type:"preview", preview:parsed.preview, report:report(inventory),merge,files });
     } else if (data.type==="select") {
       await choose(data.selection,data.repair);
       parseTime+=performance.now()-started;
@@ -148,13 +152,19 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       }
       send({type:"saved",id:ids.length===1?ids[0]:data.parentId});
     } else if (parsed) {
+      if (merge?.review?.reasons.length && !data.confirmMismatch)
+        throw new ArchiveError("Review the conversations before merging.");
+      const unlinked=unlinkedFiles(files,!!data.skip,!!data.recover);
+      if (unlinked.length && data.unlinked!=="keep" && data.unlinked!=="exclude")
+        throw new ArchiveError("Choose whether to include unlinked files.");
+      if (data.unlinked==="exclude") inventory.estimated=spaceWithout(inventory.estimated,unlinked);
       const before = await estimate();
       storageCheck(inventory.estimated,before);
       const id = await saveImport(data.name, data.parentId, parsed.preview, parsed.messages,
         controller.signal, progress, inventory, zip?.read, {
           file:file.name, bytes:file.size, at:Date.now(), order:parsed.preview.order, ...(zip ? {transcript:zip.transcript} : {}),
           start:merge?.count ?? 0,received:parsed.messages.length,skipped:data.skip && merge?merge.overlap:0,recovered:0,
-        },merge,data.recover,"whatsapp",data.emptyId);
+        },merge,data.recover,"whatsapp",data.emptyId,data.unlinked==="exclude");
       // Measurement is best effort. The archive is already committed at this point.
       const elapsed = Math.round(performance.now()-started+parseTime);
       const after = await estimate();

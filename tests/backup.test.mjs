@@ -21,12 +21,12 @@ async function prepare(blob,zip,target) {
   const parsed=zip?await openZip(blob,"auto",signal,noop):await parseWhatsApp(blob);
   const assets=matchAssets(parsed.messages,parsed.assets ?? [],parsed.transcript);
   const inv={assets,transcript:parsed.transcript,fileBytes:assets.reduce((n,a)=>n+a.size,0),estimated:blob.size};
-  const plan=target?await previewMerge(target,parsed.messages,inv,signal,noop):undefined;
-  return {plan,async save(folder="whatsapp",skip=false,recover=false,abort=signal,progress=noop) {
+  const plan=target?await previewMerge(target,parsed.messages,inv,signal,noop,parsed.preview):undefined;
+  return {plan,async save(folder="whatsapp",skip=false,recover=false,abort=signal,progress=noop,excludeUnlinked=false) {
     const record={file:zip?"sample.zip":"sample.txt",at:Date.now(),order:"DMY",bytes:blob.size,start:plan?.count ?? 0,
       received:parsed.messages.length,skipped:skip?plan.overlap:0,recovered:0};
     try {
-      return await saveImport("Synthetic",folder,parsed.preview,parsed.messages,abort,progress,inv,parsed.read,record,plan,recover);
+      return await saveImport("Synthetic",folder,parsed.preview,parsed.messages,abort,progress,inv,parsed.read,record,plan,recover,"whatsapp",undefined,excludeUnlinked);
     } finally { await parsed.close?.(); }
   }};
 }
@@ -93,6 +93,19 @@ test("conservative alignment preserves multiplicity and requires explicit skippi
   const scan=overlapMatcher(repeated.messages);
   assert.equal(scan([repeated.messages[0],repeated.messages[0],repeated.messages[0]]),2);
   assert.equal(scan([{...repeated.messages[2],sender:"Different"}]),0);
+});
+
+test("skipping a matching message can exclude its file without losing the old reference",async ()=>{
+  const id=await (await prepare(transcript(["photo.jpg (file attached)"]))).save();
+  const zip=await prepare(await fixture("Android"),true,id);
+  assert.equal(zip.plan.overlap,1);
+  assert.equal(zip.plan.recover,1);
+  await zip.save("whatsapp",true,false,signal,noop,true);
+  const rows=await loadMessages(id,0,3);
+  assert.equal(rows.length,2);
+  assert.equal(rows[0].attachments[0].state,"missing");
+  assert.equal((await db.conversations.get(id)).summary.report.unlinked,0);
+  assert.equal(await db.files.where(":id").between([id,0],[id,Infinity]).count(),0);
 });
 
 test("recover a missing file from an overlapping ZIP without replacing a message",async ()=>{

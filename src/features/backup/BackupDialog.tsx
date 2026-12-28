@@ -7,7 +7,13 @@ import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
 
 type Props={items:Item[]; info:LibraryInfo; initial:string; bookmarks:number; close:()=>void};
 type Picker={showSaveFilePicker?:(options:{suggestedName:string})=>Promise<FileSystemFileHandle>};
-const filename=()=>"PastChats-"+new Date().toISOString().slice(0,10)+".pastchats.zip";
+function filename(scope:"Library"|"Conversation"|"Folder") {
+  const now=new Date();
+  const pad=(n:number)=>String(n).padStart(2,"0");
+  const date=[now.getFullYear(),pad(now.getMonth()+1),pad(now.getDate())].join("-");
+  const time=[now.getHours(),now.getMinutes(),now.getSeconds()].map(pad).join("");
+  return `PastChats-${scope}-${date}-${time}.pastchats.zip`;
+}
 const count=(n:number,label:string)=>n.toLocaleString()+" "+label+(n===1?"":"s");
 
 function Storage({items,bookmarks}:{items:Item[]; bookmarks:number}) {
@@ -18,7 +24,7 @@ function Storage({items,bookmarks}:{items:Item[]; bookmarks:number}) {
   useEffect(()=>{navigator.storage?.estimate().then(setEstimate).catch(()=>{});},[items]);
   const {usage,quota}=estimate ?? {};
   return <section className="storage-panel">
-    <div className="flex items-center gap-2"><HardDrive/><strong>Local storage</strong></div>
+    <div className="flex items-center gap-2"><HardDrive/><strong>Local storage · Full library</strong></div>
     {usage!==undefined && quota!==undefined && quota>0 ? <>
       <progress aria-label="Estimated site storage" value={usage} max={quota}/>
       <p>{bytes(usage)} used by this site · {bytes(Math.max(0,quota-usage))} estimated available</p>
@@ -37,6 +43,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   const [scope,setScope]=useState(initial);
   const selected=info.byId.get(scope);
   const missing=scope!=="root" && !selected;
+  const category=scope==="root"?"Library":selected?.kind==="conversation"?"Conversation":"Folder";
   const [direct,setDirect]=useState(false);
   const [summary,setSummary]=useState<Summary>();
   const [stage,setStage]=useState("");
@@ -62,7 +69,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
     setStage("Cancelling");
     worker.current?.postMessage({type:"cancel"});
   }
-  function run(request:BackupRequest) {
+  function run(request:BackupRequest, downloadName?:string) {
     setNote(""); setError(""); setPercent(0); setStage("Starting");
     try {
       if (request.type!=="restore") {
@@ -83,7 +90,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
             if (!data.blob) return finish("Backup saved to disk.");
             const url=URL.createObjectURL(data.blob);
             const a=document.createElement("a");
-            a.download=filename(); a.href=url;
+            a.download=downloadName ?? filename(category); a.href=url;
             try { a.click(); } finally { setTimeout(()=>URL.revokeObjectURL(url),30000); }
             return finish("Backup prepared. Check your downloads for the saved ZIP.");
           }
@@ -94,8 +101,9 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
   }
   async function create() {
     try {
-      const handle=direct ? await (window as Picker).showSaveFilePicker!({suggestedName:filename()}) : undefined;
-      run({type:"export",scope,handle});
+      const name=filename(category);
+      const handle=direct ? await (window as Picker).showSaveFilePicker!({suggestedName:name}) : undefined;
+      run({type:"export",scope,handle},name);
     } catch (error) {
       if (!(error instanceof DOMException && error.name==="AbortError")) setError("Unable to choose a file. Try a regular download.");
     }
@@ -109,7 +117,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
     <div className="backup-body">
       {!busy && !summary && <>
         <section>
-          <label>Back up<select value={scope} onChange={e=>setScope(e.target.value)}>
+          <label>Back up<select value={scope} onChange={e=>{setScope(e.target.value);setNote("");setError("");}}>
             {missing && <option value={scope} disabled>Unavailable · choose another entry</option>}
             <option value="root">Full library</option>
             {items.map(item=><option key={item.id} value={item.id}>{info.path(item)} · {item.kind==="conversation"?"Chat":"Folder"}</option>)}
@@ -118,7 +126,7 @@ export function BackupDialog({items,info,initial,bookmarks,close}:Props) {
           <p>This ZIP is unencrypted. Keep it private.</p>
           {"showSaveFilePicker" in window && <label className="check"><input type="checkbox" checked={direct} onChange={e=>setDirect(e.target.checked)}/>Write directly to disk for large backups</label>}
           <div className="backup-actions flex flex-wrap gap-2">
-            <button className="btn primary" disabled={missing} onClick={create}><Download/>Create backup</button>
+            <button className="btn primary" disabled={missing} onClick={create}><Download/>{category==="Library"?"Back up full library":category==="Conversation"?"Back up this conversation":"Back up this folder"}</button>
             <label className="btn restore-pick"><Upload/>Restore backup
               <input type="file" accept=".zip,application/zip" aria-label="Choose backup to restore" onChange={e=>{
                 const file=e.target.files?.[0]; e.target.value="";

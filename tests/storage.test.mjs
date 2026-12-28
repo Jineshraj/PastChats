@@ -29,7 +29,9 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
   assert.equal(whatsapp.preview.count,1);
   assert.equal(whatsapp.report.transcript,"Export/_chat.txt");
   assert.equal((await request({type:"read",file,order:"auto"})).type,"preview");
-  const save = {type:"save",name:"Synthetic",parentId:"whatsapp"};
+  const save = {type:"save",name:"Synthetic",parentId:"whatsapp",unlinked:"keep"};
+  assert.match((await request({...save,unlinked:undefined})).reason,/unlinked files/);
+  await request({type:"read",file,order:"auto"});
   const add = IDBObjectStore.prototype.add;
   let writes=0;
   try {
@@ -61,6 +63,11 @@ test("built worker rolls back quota failures, persists blobs and publishes the r
     assert.deepEqual(await stored.blob.arrayBuffer(),await original.arrayBuffer());
   }
   await zip.close();
+  const other=new File(["31/01/2026, 12:30 - Other: Different chat"],"other.txt");
+  const preview=await request({type:"read",file:other,order:"auto",target:result.id});
+  assert.ok(preview.merge.review.reasons.length);
+  assert.match((await request(save)).reason,/Review the conversations/);
+  assert.equal(await db.table("messages").count(),14);
   await request({type:"read",file,order:"auto"});
   let cancelled = false;
   globalThis.postMessage = event => {

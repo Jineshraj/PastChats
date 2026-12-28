@@ -82,6 +82,7 @@ async function test() {
     await (await page.$("input[type=file]")).uploadFile(resolve(fixture));
     await page.waitForSelector(".import-results,.import-dialog [role=alert]",{timeout:120000});
     assert.ok(await page.$(".import-results"));
+    if (await page.$('#file-review')) await click('#file-review input[value="keep"]');
     const start=Date.now();
     await click(".import-dialog button.primary");
     await page.waitForSelector(".chat-scroll article,.import-dialog [role=alert]",{timeout:240000});
@@ -148,6 +149,10 @@ async function test() {
     await click(".rail-actions button");
     await (await page.$('input[type="file"]')).uploadFile(resolve("tests/fixtures/"+name));
     await page.waitForSelector(".import-results");
+    if (name==="Family.zip") {
+      if (mode==="audit") await audit("unlinked files");
+      await click('#file-review input[value="keep"]');
+    }
     if(mode==="audit" && name==="android.txt") await audit("preview");
     await click(".import-dialog button.primary");
     await page.waitForSelector(".import-dialog",{hidden:true});
