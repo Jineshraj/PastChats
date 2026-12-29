@@ -30,7 +30,10 @@ test("v3 imports upgrade in place, backfill pages, and delete marks and index wi
   await check.open();
   assert.equal(check.verno,4);
   assert.equal(await check.table("searchPages").count(),1);
+  // Older pages can omit the Text bit from captions. Ignore their cached masks.
+  await check.table("searchPages").put({conversationId:id,start:0,packed:"[]"});
   const stored = await searchPage(id,0,rows.length);
+  assert.equal((await check.table("searchPages").get([id,0])).captions,true);
   assert.deepEqual(stored,page);
   await setBookmark(id,1,true);
   await setBookmark(id,1,true);

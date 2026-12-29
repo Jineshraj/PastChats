@@ -54,7 +54,13 @@ async function choose(selection:number[],repair=true) {
     transcript:chats.length===1?first.inventory.transcript:chats.length+" conversations"});
   chosen=chats;
   send({type:"preview",preview,report:info,batch:{platform:source.platform,count:chats.length,name:first.name,
-    names:chats.length>1 ? chats.map(c=>c.name) : undefined,legacy:chats.some(c=>c.legacy)}});
+    reviews:chats.length>1 ? chats.map(({name,preview,inventory})=>{
+      const warnings=[...preview.warnings];
+      const {missing,ambiguous}=report(inventory).counts;
+      if (missing) warnings.push(missing+" missing attachments");
+      if (ambiguous) warnings.push(ambiguous+" ambiguous filenames");
+      return {name,count:preview.count,warnings};
+    }) : undefined,legacy:chats.some(c=>c.legacy)}});
 }
 let inventory: Inventory;
 let parseTime = 0;
@@ -149,8 +155,18 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
         const after=await estimate();
         const delta=before.usage===undefined || after.usage===undefined ? undefined : after.usage-before.usage;
         await recordMeasurements(ids[0],Math.round(performance.now()-started+parseTime),delta).catch(()=>{});
+        return send({type:"saved",id:ids[0]});
       }
-      send({type:"saved",id:ids.length===1?ids[0]:data.parentId});
+      // Extraction can change a file's state. Count it only after the
+      // entire collection transaction has committed.
+      const completed={chats:ids.length,messages:0,files:0,warnings:0};
+      for (const chat of chosen) {
+        const {available,unsupported,missing,ambiguous,corrupt}=report(chat.inventory).counts;
+        completed.messages+=chat.messages.length;
+        completed.files+=available+unsupported;
+        completed.warnings+=chat.preview.warnings.length+missing+ambiguous+corrupt+unsupported;
+      }
+      send({type:"saved",id:data.parentId,completed});
     } else if (parsed) {
       if (merge?.review?.reasons.length && !data.confirmMismatch)
         throw new ArchiveError("Review the conversations before merging.");

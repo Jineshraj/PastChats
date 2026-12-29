@@ -1687,3 +1687,60 @@ The verified summary now shows the chosen filename, backup date, scope, platform
 Mobile tests used browser emulation. Physical Android and iPhone checks remain pending, including memory pressure, native downloads, codec behavior and installed offline recovery. The 128 MiB warning cannot guarantee a successful download. Old attachment and URL records are not automatically reindexed. Sender and filename comparisons are hints. Check the source before merging. Backup checksums verify integrity and cannot establish authorship, and backups remain unencrypted.
 
 All testing used local builds and synthetic data. No commit, push, deployment or change to indexing was made. Deployment awaits approval.
+
+## Phase 9 mobile usability and library scalability
+
+### Returning from a chat or a search result
+
+**Problem.** Opening a conversation and using its parent arrow created another folder entry in browser history. The next browser Back could reopen the conversation. Opening a message from search also removed the dialog from the Back sequence, leaving no easy way to resume a long results list.
+
+**Changes.** Workspace navigation now remembers the previous library ID when opening an entry. The parent action consumes an existing parent entry when possible. Direct links and jumps from an unrelated folder replace the current entry when going up. The history state carries navigation IDs and the transient overlay marker. Search text, filters and message content stay in the open application.
+
+The existing overlay handler now distinguishes an open dialog, the drawer, reader modes and a pending return to results. Closing message actions leaves the reader underneath. Back from a match returns to the current search, and another Back closes search. The finder retains its query, scope, filters, results page and scroll positions. It identifies the selected message by conversation ID and sequence, moves focus back to that result and keeps it in view. This also works when navigating to a named library entry. Closing search or reloading still clears the search session.
+
+### Large libraries and finding an entry
+
+**Problem.** The earlier 500-chat review found 500 main rows, 508 tree rows, 502 dialog elements and 27,250 elements overall. Each entry created a hidden action menu. Names sorted lexicographically and searching only message bodies could miss a chat whose name did not occur in its messages.
+
+**Changes.** [PagedItems](src/features/library/PagedItems.tsx) limits the main list and each expanded sidebar branch to 50 entries per page. Range selectors and previous and next controls appear above and below long lists. The main list remembers the chosen page for each folder in this workspace session. The tree follows the active branch. Favorites use the same controls. Row height can still adapt to long labels. Actions mount a native dialog only when opened. Locale-aware numeric sorting keeps Test Group 2 before Test Group 100.
+
+A plain library or folder query checks names within the selected scope, including empty entries. Matching paths appear in a compact group, initially limited to five with more available on demand. Selecting a match opens it. An exact normalized sender match offers a shortcut to apply the sender filter. The message search worker and the virtualized timeline continue to handle message content. Message-specific filters suppress the library name group. Scope choices and worker requests are reused between result updates.
+
+### Mobile reading, keyboard and sharing
+
+**Problem.** Short viewports could push First and Last below the screen with search and selection active. At 568 × 290 the share dialog needed scrolling to find its primary action. Long names were truncated and a clock without a date or timezone was difficult to interpret on a touch screen.
+
+**Changes.** The reader shares toolbar space at short heights. On very short narrow screens, the active selection and search layout keeps Back, search navigation and selection actions available. Clearing selection restores the full header. The narrowest compact view uses labeled icons for gallery tabs. Result paging, return-to-results, breadcrumb and appearance controls received larger touch areas. A selected message keeps its checkbox and action menu. Bookmark removal remains available in the menu.
+
+The share dialog keeps Copy and Share text in a separate action row. Text preview and options scroll independently of those actions. The sender, timestamp, privacy and clipboard warnings remain available. The workspace requests content resizing with the keyboard. [The viewport hook](src/features/library/useKeyboardViewport.ts) accounts for browsers that shrink only the visible area. It ignores pinch zoom and small browser toolbar changes.
+
+Tapping the current title opens the full conversation path and counts. Message actions show the full timestamp. Reading settings explain the exported clock for WhatsApp and Telegram, UTC for Messenger and device time for Instagram. Jump to date shows the available dates and explains invalid entries. The Text filter includes nonempty captions alongside the media category. Old derived search pages without the caption flag rebuild on demand. Original records, portable backup format and database schema are unchanged.
+
+### Import review and completion
+
+**Problem.** A malformed WhatsApp file could move focus past the reason that import was disabled. Multi-chat imports had an aggregate preview and returned to the destination without explaining what was saved.
+
+**Changes.** A file with no valid timestamps brings its warning into view first. An ambiguous date still directs focus to the order selector. The footer identifies a blocking date decision, empty selection or missing name. The import dialog clarifies how to add WhatsApp messages to the current chat and reminds phone users about smaller exports and available space.
+
+For multi-chat previews the worker supplies selected names, message counts, parser warnings and missing or ambiguous file counts. The expandable review shows 25 entries at a time. When the collection transaction completes, a dismissible notice reports chats, messages, saved files and any warning count. It disappears after ten seconds. Totals are computed after extraction so unreadable files are not counted as saved.
+
+### Problems caught during testing
+
+- Adding a completion field with an undefined value changed the response object for a single conversation. The existing identity test failed. The worker now returns the original response for one chat and includes the new summary only for a completed multi-chat import.
+- The first compact layout passed for WhatsApp, but the Telegram fixture had import notes and pushed the bottom controls past the 290 px viewport. The header and result controls now share space during selection on short phones. The notes and both navigation controls fit on the rerun.
+- In the initial landscape share screenshot the actions were visible but part of the clipboard notice was below the fold. Using the available width for the option labels made the notice and both actions visible together in the tested 568 × 290 view.
+
+### Local verification
+
+- The local unlisted static build, TypeScript check and all 81 automated tests passed. Tests include old index pages, WhatsApp markers, structured captions and the existing import, backup and restore safeguards.
+- [The mobile library test](tests/mobile-library-browser.mjs) ran offline at 320 px with synthetic data. It reproduced the parent-arrow sequence and returned to the library without reopening the chat. It checked malformed TXT, a date outside the chat range, a Malayalam sender shortcut and the query, filter, selected message and scroll position on page two. A simulated keyboard reduced the visible height to 280 px with a 40 px offset. The search dialog remained within it.
+- The same test imported 1,000 Telegram chats, then another 4,000 into one folder. The two batches took about 4.6 and 16.6 seconds respectively in the final run, including automated review and save. At 1,000 and 5,000 chats the main list rendered 50 rows, the sidebar had 61 rows and no action dialogs were mounted. The test observed 1,417 and 1,737 total elements respectively. It opened the final page, reloaded offline, found a chat by name and a folder by emoji, and found a Telegram caption through both Text and Images.
+- [Navigation checks](tests/navigation-browser.mjs) exercised WhatsApp at 320 px, Telegram at 375 px, Messenger at 360 px and Instagram at 390 px with Chrome touch emulation. All four passed reduced-height and landscape checks at 320 × 290, 568 × 320, 768 × 340, 844 × 390 and 915 × 412. Copy and Share text were visible at 568 × 290. Additional checks covered gallery sources, timestamp details, selection, bookmarks, focus and reading positions.
+- Chrome searched 105,000 synthetic messages with measured query times of 148–330 ms on this machine. Automated accessibility checks reported no violations on the sampled screens. The local regression runs covered all four importers, scoped backup downloads, restoring in a fresh profile, search, offline reload, cache repair, worker updates and unexpected network requests.
+- Firefox 161 and Edge 159 also passed the four-platform smoke checks, including Unicode search, media, bookmarks, narrow layouts and offline reload after the local server stopped.
+
+### Remaining limitations
+
+Mobile coverage used emulation. A simulated viewport change cannot establish actual Android keyboard behavior, iPhone Safari layout, system Back gestures, native sharing or screen reader behavior. Physical phone checks remain pending. The library timings describe small synthetic text chats on this computer. Paging limits rows per branch. Metadata, search scope choices and expanded branches still scale with library size. An older library can take longer on its first search while cached pages rebuild. No automatic backup or storage guarantee is implied.
+
+Phase 9 was tested locally. No commit, push, deployment or change to search engine indexing was made. Deployment awaits approval.

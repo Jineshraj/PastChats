@@ -11,7 +11,7 @@ import { portableBudget } from "../core/portability.ts";
 
 class ArchiveDB extends Dexie {
   bookmarks!: Table<{ conversationId: string; sequence: number }, [string, number]>;
-  searchPages!: Table<{ conversationId:string; start:number; packed:string }, [string,number]>;
+  searchPages!: Table<{ conversationId:string; start:number; packed:string; captions?:boolean }, [string,number]>;
   folders!: Table<Folder, string>;
   conversations!: Table<Conversation, string>;
   messages!: Table<SavedMessage, [string, number]>;
@@ -66,17 +66,19 @@ function messageRange(id: string, start: number, end: number) {
 
 export async function searchPage(id:string,start:number,end:number) {
   const stored = await db.searchPages.get([id,start]);
-  if (stored) return unpackPage(start,stored.packed);
+  if (stored?.captions) return unpackPage(start,stored.packed);
   const messages = await messageRange(id,start,end);
   if (messages.length !== end-start) throw Error("Archive changed");
-  const page = buildPage(messages);
+  // Rebuild pre-caption masks once, without rewriting archived rows.
+  const chat=await db.conversations.get(id);
+  const page = buildPage(messages,chat?.platform==="whatsapp");
   const packed = packPage(page);
   // Legacy imports need no blocking database migration. Never recreate a
   // deleted chat's index, even when another tab deletes it mid-search.
   if (packed) await db.transaction("rw",db.conversations,db.searchPages,async ()=>{
     const chat = await db.conversations.get(id);
     if (chat?.summary && Math.min(start+PAGE,chat.summary.count)===end)
-      await db.searchPages.put({conversationId:id,start,packed});
+      await db.searchPages.put({conversationId:id,start,packed,captions:true});
   }).catch(()=>{ /* Search still works when there's no room for a cache. */ });
   return page;
 }
@@ -346,8 +348,8 @@ export async function saveImport(name: string, parentId: string, preview: Previe
       const rows = messages.slice(i, i + PAGE).map(message => ({ ...message, conversationId }));
       await db.messages.bulkAdd(rows);
       if (!merge) {
-        const packed = packPage(buildPage(rows));
-        if (packed) await db.searchPages.add({conversationId,start:i,packed});
+        const packed = packPage(buildPage(rows,platform==="whatsapp"));
+        if (packed) await db.searchPages.add({conversationId,start:i,packed,captions:true});
       }
       progress(sizeWeight + Math.floor((i + rows.length) * (100-sizeWeight) / messages.length), "Saving messages");
     }

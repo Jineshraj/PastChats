@@ -11,8 +11,10 @@ import { applyAction, bookmarks, library } from "@/db/library";
 import { Bookmark, Search } from "lucide-react";
 import { Finder, type FinderMode, type Marks, type Target } from "../search/Finder";
 import { useSearchWorker } from "../search/useSearch";
+import { PagedItems } from "./PagedItems";
 import { Sidebar, type Theme } from "./Sidebar";
 import { ExportHelp } from "./ExportHelp";
+import { useKeyboardViewport } from "./useKeyboardViewport";
 import { useOfflineStatus } from "./useOfflineStatus";
 import { useOverlayBack } from "./useOverlayBack";
 import { EntryDialog, type Dialog } from "./EntryDialog";
@@ -23,10 +25,12 @@ import type { GalleryPositions } from "../viewer/Gallery";
 import { BackupDialog } from "../backup/BackupDialog";
 import { HardDrive } from "lucide-react";
 
+const order=new Intl.Collator(undefined,{numeric:true});
 const initial = { theme: "system" as Theme, width: 264, collapsed: false };
 const clamp = (width: number) => Math.min(420, Math.max(224, width));
 
 export default function Workspace() {
+  useKeyboardViewport();
   const offline = useOfflineStatus();
   const [items, setItems] = useState<Item[]>();
   const info=useMemo(()=>libraryInfo(items ?? []),[items]);
@@ -39,7 +43,15 @@ export default function Workspace() {
   const [darkSystem, setDarkSystem] = useState(false);
   const [mobile, setMobile] = useState(false);
   const [galleries]=useState<GalleryPositions>(()=>new Map());
-  const {visitEntry,registerBack,leaveReader}=useOverlayBack(!!items,setMobile,setActive);
+  const {visitEntry,visitParent,registerBack,registerResults,leaveReader}=useOverlayBack(!!items,setMobile,setActive);
+  const detailsDialog=useRef<HTMLDialogElement>(null);
+  const [notice,setNotice]=useState("");
+  useEffect(()=>{
+    if (!notice) return;
+    const timer=setTimeout(()=>setNotice(""),10000);
+    return ()=>clearTimeout(timer);
+  },[notice]);
+  const [pages]=useState(()=>new Map<string,number>());
   const expandButton=useRef<HTMLButtonElement>(null);
   const [error, setError] = useState("");
   const crumbs = useRef<HTMLElement>(null);
@@ -47,7 +59,7 @@ export default function Workspace() {
   const [finder,setFinder] = useState<{mode:FinderMode; scope:string; session:number}>();
   const session = useRef(0);
   const [target,setTarget] = useState<Target>();
-  const libraryKey = items?.map(i=>i.kind==="conversation"?i.id+":"+i.imports?.length:"").sort().join(",") ?? "";
+  const libraryKey = useMemo(()=>items?.map(i=>i.kind==="conversation"?i.id+":"+i.imports?.length:"").sort().join(",") ?? "",[items]);
   const worker = useSearchWorker(libraryKey);
   useEffect(()=>{
     if (!mobile) return;
@@ -116,7 +128,7 @@ export default function Workspace() {
       next: rows => setItems(rows.sort((a, b) => {
         if (a.kind === "platform" && b.kind === "platform") return platformIds.indexOf(a.platform) - platformIds.indexOf(b.platform);
         if (a.kind==="platform" || b.kind==="platform") return a.kind==="platform"?-1:1;
-        return Number(a.kind === "conversation") - Number(b.kind === "conversation") || a.name.localeCompare(b.name);
+        return Number(a.kind === "conversation") - Number(b.kind === "conversation") || order.compare(a.name,b.name);
       })),
       error: () => setError("Cannot open your library. Allow browser storage and reload this page."),
     });
@@ -135,8 +147,9 @@ export default function Workspace() {
 
   useEffect(()=>{ if (items) removeOldPositions(new Set(items.map(i=>i.id))); },[items]);
   useEffect(()=>{
+    for (const id of pages.keys()) if (!info.byId.has(id)) pages.delete(id);
     for (const id of galleries.keys()) if (!info.byId.has(id)) galleries.delete(id);
-  },[galleries,info]);
+  },[galleries,pages,info]);
   const current = items?.find(i => i.id === active);
   const path = useMemo(() => items ? pathTo(items, current) : [], [items, current]);
   const ancestors = useMemo(() => path.map(i => i.id), [path]);
@@ -165,7 +178,9 @@ export default function Workspace() {
 
   function navigate(id: string) {
     closeFinder();
-    visitEntry(id);
+    setNotice("");
+    if (id===(path.at(-2)?.id ?? "root") && current && !mobile) visitParent(id);
+    else visitEntry(id);
     setMobile(false);
   }
 
@@ -195,7 +210,7 @@ export default function Workspace() {
     return <section className="listing">
       <div className="label">{heading}<span className="ml-auto">{rows.length}</span></div>
       <div className="file-table">
-        {rows.map(item => {
+        <PagedItems rows={rows} label={heading} initial={current && pages.get(current.id)} remember={page=>{if (current) pages.set(current.id,page);}}>{item => {
           const isChat = item.kind === "conversation";
           const Icon = isChat ? MessageSquare : Folder;
           const number=info.numbers.get(item.id);
@@ -214,7 +229,7 @@ export default function Workspace() {
             </button>
             {item.kind!=="platform" && actions(item)}
           </div>;
-        })}
+        }}</PagedItems>
         {!rows.length && <p>{current ? "This folder is empty." : "Conversations you open will appear here."}</p>}
       </div>
     </section>;
@@ -247,7 +262,8 @@ export default function Workspace() {
             onClick={()=>{if (!leaveReader()) navigate(path.at(-2)?.id ?? "root");}}><ChevronLeft/></button>}
           <button onClick={() => navigate("root")}>My Archives</button>
           {path.map(i => <span key={i.id} className="inline-flex items-center gap-1">
-            <ChevronRight/><button onClick={() => navigate(i.id)} title={i.name}><bdi className="truncate">{i.name}</bdi>
+            <ChevronRight/><button onClick={() => i.id===conversationId ? detailsDialog.current?.showModal() : navigate(i.id)}
+              aria-haspopup={i.id===conversationId?"dialog":undefined} title={i.name}><bdi className="truncate">{i.name}</bdi>
               {info.numbers.has(i.id) && <small>{info.numbers.get(i.id)}</small>}
             </button>
           </span>)}
@@ -259,9 +275,19 @@ export default function Workspace() {
         <button className="compact-action" title="Bookmarks" onClick={()=>find("bookmarks")}><Bookmark/></button>
         {current && actions(current)}
       </header>
+      {conversation && <dialog className="entry-details" ref={detailsDialog} aria-label="Conversation details">
+        <div className="flex items-center justify-between"><h2>Conversation details</h2>
+          <button className="btn" onClick={()=>detailsDialog.current?.close()}>Close</button>
+        </div>
+        <p><bdi>{info.path(conversation)}</bdi></p>
+        <p>{info.count(conversation)} · {chatDates(conversation) || "No dated messages"}</p>
+      </dialog>}
+      {notice && <div className="import-notice" role="status">{notice}
+        <button className="btn" onClick={()=>setNotice("")}>Dismiss</button>
+      </div>}
       {error && <p role="alert" className="px-4 py-2">{error}</p>}
       {finder && <Finder key={finder.session+libraryKey} items={items} info={info} marks={marks} mode={finder.mode}
-        initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
+        registerResults={registerResults} openEntry={id=>{setTarget(undefined);visitEntry(id);}} initialScope={finder.scope} worker={worker} close={closeFinder} visit={hit=>{
           visitEntry(hit.id);
           setTarget(hit);
         }}/>}
@@ -307,9 +333,9 @@ export default function Workspace() {
     </main>
     {backup && <BackupDialog items={items} info={info} initial={backup} close={()=>setBackup(undefined)}
       bookmarks={Array.from(marks.values()).reduce((n,set)=>n+set.size,0)}/>}
-    {importing && <ImportDialog key={importing.pinnedChat?.id ?? "new"} items={items} info={info} {...importing}
+    {importing && <ImportDialog currentChat={conversation} key={importing.pinnedChat?.id ?? "new"} items={items} info={info} {...importing}
       newChat={()=>setImporting({destination:importing.destination,here:false})} close={() => setImporting(undefined)}
-      done={id => { setImporting(undefined); navigate(id); }}/>}
+      done={(id,message) => { setImporting(undefined); navigate(id); if (message) setNotice(message); }}/>}
     {dialog && <EntryDialog dialog={dialog} items={items} info={info} close={() => setDialog(undefined)}
       done={id => { setDialog(undefined); if (id) navigate(id); }}/>}
   </div>;

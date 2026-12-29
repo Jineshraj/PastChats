@@ -65,7 +65,12 @@ test("attachment, link and plain text filters include missing media and original
     assert.deepEqual(find(page,{kind}),[n]);
   }
   assert.deepEqual(find(page,{kind:"image",query:"CAPTION"}),[0]);
-  assert.deepEqual(find(page,{kind:"text"}),[3,6]);
+  const structured=buildPage(["caption","","<attached: book.pdf>"].map((text,sequence)=>({
+    text,sequence,type:"text",attachments:[{kind:"image"}],
+  })),false);
+  assert.deepEqual(find(structured,{kind:"text"}),[0,2]);
+  assert.deepEqual(find(structured,{kind:"image"}),[0,1,2]);
+  assert.deepEqual(find(page,{kind:"text"}),[0,3,6]);
 });
 
 test("block postings agree with full scan across 105,000 messages", t=>{

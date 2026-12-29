@@ -112,8 +112,25 @@ try {
     await el(".is-target mark").first().waitFor();
     if(platform==="Telegram") await el(".is-target .bold mark").waitFor();
     await tap(".is-target .actions-trigger");
+    assert.match(await el(".action-sheet[open] .full-sender").innerText(),stamp);
     await button("Select message").tap();
     await el(".selection-tools").waitFor();
+    for(const [w,h] of [[320,290],[568,320],[768,340],[844,390],[915,412]]) {
+      await size(w,h);
+      await shot("test-"+platform+"-"+w);
+      await visible(".chat-status button:first-child");
+      await visible(".chat-status button:last-child");
+      await visible(".selection-tools .btn");
+      await fits(".chat-view");
+      assert.ok(await el(".chat-scroll").evaluate(e=>e.clientHeight)>=60);
+    }
+    await size(568,290);
+    await el(".selection-tools").getByText("Share",{exact:true}).tap();
+    await visible(".share-actions .primary");
+    await visible(".share-actions button:first-child");
+    await fits(".share-dialog");
+    if (platform==="WhatsApp") await shot("short-share");
+    await back(".share-dialog[open]",chat);
     await size(540,310);
     await shot("landscape-"+platform);
     await fits(".viewer-nav nav");

@@ -60,14 +60,16 @@ export function Selection({selected,clear,ref}:{
       <div className="flex items-center justify-between"><h2>Share text</h2>
         <button title="Close" onClick={()=>dialog.current?.close()}><X/></button>
       </div>
-      <p>Text only. Check for names, filenames and links.</p>
-      <div className="flex flex-wrap gap-4">
-        <label><input type="checkbox" checked={names} onChange={e=>{reset();setNames(e.target.checked);}}/>Sender</label>
-        <label><input type="checkbox" checked={times} onChange={e=>{reset();setTimes(e.target.checked);}}/>Timestamp</label>
+      <div className="share-content">
+        <p>Text only. Check for names, filenames and links.</p>
+        <div className="flex flex-wrap gap-4">
+          <label><input type="checkbox" checked={names} onChange={e=>{reset();setNames(e.target.checked);}}/>Sender</label>
+          <label><input type="checkbox" checked={times} onChange={e=>{reset();setTimes(e.target.checked);}}/>Timestamp</label>
+        </div>
+        <textarea ref={area} readOnly spellCheck={false} aria-label="Selected text" dir="auto" value={text} onFocus={e=>e.target.select()}/>
+        <p role="status">{status || "If sharing fails, we’ll try to copy the text. Other apps and synced devices may read your clipboard."}</p>
       </div>
-      <textarea ref={area} readOnly spellCheck={false} aria-label="Selected text" dir="auto" value={text} onFocus={e=>e.target.select()}/>
-      <p role="status">{status || "If sharing fails, we’ll try to copy the text. Other apps and synced devices may read your clipboard."}</p>
-      <div className="flex justify-end gap-2">
+      <div className="share-actions flex justify-end gap-2">
         {manual && <button className="btn" onClick={()=>{area.current?.focus();area.current?.select();}}>Select all</button>}
         <button className="btn" disabled={busy} onClick={()=>send(text,false)}><Copy/>Copy</button>
         <button className="btn primary" disabled={busy} onClick={()=>send(text,true)}><Share2/>Share text</button>

@@ -5,6 +5,7 @@ import "./media.css";
 import "./search.css";
 import "./backup.css";
 import "./reading.css";
+import "./usability.css";
 
 export const metadata = {
   title: "Chat Archive Library",
@@ -14,7 +15,7 @@ export const metadata = {
   manifest: "/app/manifest.webmanifest",
 };
 
-export const viewport={themeColor:"#2557a7"};
+export const viewport={interactiveWidget:"resizes-content" as const,themeColor:"#2557a7"};
 
 export default function AppPage() {
   return <Workspace/>;

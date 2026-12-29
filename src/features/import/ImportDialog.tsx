@@ -7,13 +7,25 @@ import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
 import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
 import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
-import type { ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
+import type { ChatReview, ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
 import { spaceWithout, unlinkedFiles, type MergePlan, type UnlinkedFile } from "@/core/merge";
 import { FileReview, MergeWarning } from "./ImportSafety";
 import { bytes, type Report } from "@/core/archive";
 
-type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string) => void };
+type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; currentChat?:Conversation; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string,message?:string) => void };
 const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
+
+function BatchReview({reviews}:{reviews:ChatReview[]}) {
+  const [limit,setLimit]=useState(25);
+  return <details className="batch-review">
+    <summary>Selected conversations · {reviews.length}</summary>
+    <ul>{reviews.slice(0,limit).map(({name,count,warnings},i)=><li key={i}>
+      <bdi>{name}</bdi> · {count.toLocaleString()} {count===1?"message":"messages"}
+      {warnings.map((w,n)=><p key={n}><TriangleAlert/>{w}</p>)}
+    </li>)}</ul>
+    {limit<reviews.length && <button type="button" className="btn" onClick={()=>setLimit(limit+25)}>Show more</button>}
+  </details>;
+}
 
 function PreviewDetails({ preview: p, platform, children }: { preview: Preview; platform:Platform; children?:ReactNode }) {
   const [limit,setLimit]=useState(100);
@@ -25,7 +37,8 @@ function PreviewDetails({ preview: p, platform, children }: { preview: Preview; 
         ? (platform==="instagram"?localDate:displayDate).formatRange(p.start, p.end) : "Unavailable"}</strong></div>
     </div>
     {p.warnings.length > 0 && <div className="import-warnings" role="status">
-      {p.warnings.map(w => <p key={w}><TriangleAlert/>{w}</p>)}
+      {p.warnings.slice(0,10).map(w => <p key={w}><TriangleAlert/>{w}</p>)}
+      {p.warnings.length>10 && <p>Review individual conversations for all warnings.</p>}
     </div>}
     {children}
     <details><summary>{p.samples.length?"Preview messages and participants":"Participants and import details"}</summary>
@@ -45,7 +58,7 @@ function PreviewDetails({ preview: p, platform, children }: { preview: Preview; 
   </div>;
 }
 
-export function ImportDialog({ items, info, destination, here, pinnedChat, newChat, close, done }: Props) {
+export function ImportDialog({ items, info, destination, here, currentChat, pinnedChat, newChat, close, done }: Props) {
   const emptyChat=pinnedChat?.summary ? undefined : pinnedChat;
   const mergeId=pinnedChat?.summary ? pinnedChat.id : "";
   const dialog = useRef<HTMLDialogElement>(null);
@@ -57,7 +70,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   const [catalog,setCatalog]=useState<ChatChoice[]>();
   const [selection,setSelection]=useState(new Set<number>());
   const [batchCount,setBatchCount]=useState(0);
-  const [batchNames,setBatchNames]=useState<string[]>([]);
+  const [reviews,setReviews]=useState<ChatReview[]>([]);
   const [platform,setPlatform]=useState<Platform>("whatsapp");
   const [mixed,setMixed]=useState<Platform[]>([]);
   const [format,setFormat]=useState<Platform>();
@@ -117,7 +130,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
     setParts(extra);
     setFormat(selectedFormat);
     setBatchCount(0);
-    setBatchNames([]);
+    setReviews([]);
     setCatalog(undefined);
     setSelection(new Set());
     setMerge(undefined);
@@ -156,7 +169,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
             if (data.batch) {
               setPlatform(data.batch.platform);
               setBatchCount(data.batch.count);
-              setBatchNames(data.batch.names ?? []);
+              setReviews(data.batch.reviews ?? []);
               setLegacy(data.batch.legacy);
               if (!customTitle.current) setTitle(data.batch.name);
               setTarget("");
@@ -167,7 +180,13 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
           case "failed":
             if (data.retrySelection) { setPreview(undefined); setReport(undefined); setError(data.reason); setStatus("idle"); return; }
             return fail(data.reason);
-          case "saved": return done(data.id);
+          case "saved": {
+            const batch=data.completed;
+            if (!batch) return done(data.id);
+            const {chats,messages,files,warnings}=batch;
+            return done(data.id,"Imported "+chats.toLocaleString()+" chats · "+messages.toLocaleString()+
+              " messages · "+files.toLocaleString()+" files saved"+(warnings?" · "+warnings+" warning"+(warnings===1?"":"s")+". Check archive health.":""));
+          }
         }
       };
       w.postMessage({ type: "read", file: input, parts:extra, order: choice, target:id, format:selectedFormat } satisfies ImportRequest);
@@ -204,8 +223,16 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   useEffect(()=>{
     if (dateRequired) {
       const select=dialog.current?.querySelector<HTMLSelectElement>(".date-options select");
-      select?.focus({preventScroll:true});
-      select?.scrollIntoView({block:"nearest"});
+      const warning=dialog.current?.querySelector<HTMLElement>(".import-warnings");
+      if (preview?.start===null && warning) {
+        warning.tabIndex=-1;
+        warning.focus({preventScroll:true});
+        warning.scrollTop=0;
+        warning.scrollIntoView({block:"start"});
+      } else {
+        select?.focus({preventScroll:true});
+        select?.scrollIntoView({block:"nearest"});
+      }
     }
   },[dateRequired,preview]);
   const pinned=pinnedChat ?? (!preview ? openedFolder : undefined);
@@ -220,7 +247,9 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
   const destinationLabel=<>To <strong className="truncate font-normal" dir="rtl"><bdi>{destinationPath}</bdi></strong></>;
   const changed=!!pinnedChat && (!selected || selected.name!==pinnedChat.name ||
     selected.parentId!==pinnedChat.parentId || (emptyChat && selected.kind==="conversation" && !!selected.summary));
-  const conflicts=preview && !existing && folder ? info.conflicts(folder,batchCount>1 ? batchNames : [title]) : 0;
+  const conflicts=useMemo(()=>preview && !existing && folder ?
+    info.conflicts(folder,batchCount>1 ? reviews.map(r=>r.name) : [title]) : 0,
+    [preview,existing,folder,info,batchCount,reviews,title]);
   const destinationReady=!changed && selected && (emptyChat ? platform===emptyChat.platform && batchCount<=1 :
     target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && selected.kind!=="conversation");
   const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && !pending && !insufficient && status==="idle";
@@ -249,6 +278,8 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         <button type="button" title="Close" onClick={cancel}><X/></button>
       </div>
       <div className="import-body grid gap-3">
+        {!pinnedChat && currentChat?.summary && !target && (!file || preview && platform==="whatsapp") &&
+          <p>Creates a separate conversation.{currentChat.platform==="whatsapp" && " To add messages here, choose this chat under Import into after selecting a WhatsApp export."}</p>}
         {pinned && <p>Import into <strong><bdi>{info.path(pinned)}</bdi></strong></p>}
         {pinnedChat && (!file || error) &&
           <button type="button" className="accent justify-self-start" onClick={newChat}>Import as a new conversation</button>}
@@ -269,7 +300,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         </label>
         {!file && <p>TXT or JSON up to 32 MiB total · One ZIP up to 1 GiB.</p>}
         {(!file || bytesChosen>=16*1024**2 || (report?.fileBytes ?? 0)>=128*1024**2 || error) &&
-          <p className="memory-warning">Large files can exhaust memory. A 1 GiB test used about 1.8 GiB of browser memory. On phones, try exporting without media.</p>}
+          <p className="memory-warning">Large files can exhaust memory. A 1 GiB test used about 1.8 GiB of browser memory. On phones, choose shorter date ranges or export without media.</p>}
         {(!file || error || (file && bytesChosen>=16*1024**2)) && <details className="import-limits">
           <summary>File limits and supported formats</summary>
           <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. Choose WhatsApp TXT, Telegram result.json or Messenger or Instagram message_1.json and its numbered parts together. For media, use one ZIP with the original folders. HTML and separate encrypted storage downloads are unsupported.</p>
@@ -295,6 +326,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
           onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
         {(platform==="messenger" || platform==="instagram") && preview && <p>Times shown in {platform==="instagram"?localZone:"UTC"}.{!emptyChat && " Each import creates new conversations."}</p>}
+        {preview && reviews.length>1 && <BatchReview reviews={reviews}/>}
         {catalog && preview && <div className="flex items-center justify-between">
           <strong>{emptyChat?<bdi>{title}</bdi>:batchCount+" selected"}</strong>
           <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>
@@ -331,7 +363,7 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
           {!!loose.length && !dateRequired && <FileReview files={loose} value={unlinked} change={setUnlinked} disabled={saving}/>}
           {preview && report && <div className="import-summary">
             {(report.transcript || report.counts.missing>0 || report.groups.Links>0) && <p>{report.transcript && <bdi>{report.transcript} · </bdi>}{fileCount} {fileCount===1?"file":"files"} · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} {report.groups.Links===1?"link":"links"}</p>}
-            <p>Estimated space {bytes(estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " available"}</p>
+            <p>Estimated space {bytes(estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " estimated available. Device space may be lower."}</p>
           </div>}
         </>}
         <p className="flex gap-2"><LockKeyhole/>Keep the original file. Browser storage can be erased.</p>
@@ -354,6 +386,10 @@ export function ImportDialog({ items, info, destination, here, pinnedChat, newCh
         </>}
         {merge && status==="idle" && <p className="basis-full" role="status">{merge.overlap && !skip ? merge.overlap+" possible duplicates will be kept. " : ""}Merging cannot be undone.</p>}
         {status !== "idle" && <span role="status">{status === "cancelling" ? "Cancelling…" : stage + " " + percent + "%"}<progress max={100} value={percent}/></span>}
+        {dateRequired && status==="idle" && <p className="basis-full" role="alert">{preview.start===null ?
+          "No valid timestamps. Check the date order or choose another export." : "Choose the date order to continue."}</p>}
+        {picking && !selection.size && status==="idle" && <p className="basis-full">Select a conversation to preview.</p>}
+        {preview && !existing && batchCount<=1 && !title.trim() && <p className="basis-full" role="alert">Enter a conversation name.</p>}
         {insufficient && !pending && <p className="basis-full" role="alert">Not enough browser storage for these files.</p>}
         <button className="btn ml-auto" type="button" onClick={cancel} disabled={status === "cancelling"}>Cancel</button>
         {pending && !dateRequired && status==="idle" ?

@@ -4,6 +4,7 @@ import { Archive, ChevronRight, Clock, FolderClosed, FolderOpen, Home, Import, L
 import { type Conversation, type Item } from "@/core/library";
 import type { LibraryInfo } from "@/core/libraryInfo";
 import { platforms } from "@/core/platforms";
+import { PagedItems } from "./PagedItems";
 import { useOnline } from "./ExportHelp";
 
 export type Theme = "light" | "dark" | "system";
@@ -54,7 +55,9 @@ export function Sidebar({ offline, items, info, active, ancestors, recent, width
           {flat && <small className="ml-auto">{platforms[entry.platform]}</small>}
         </button>
       </div>
-      {!flat && open && children.map(i => row(i, level + 1))}
+      {!flat && open && children.length>0 && <PagedItems rows={children} active={ancestors} label={name}>
+        {i=>row(i,level+1)}
+      </PagedItems>}
     </div>;
   }
   return <aside className="rail" style={{ "--width": width + "px" } as CSSProperties}>
@@ -73,7 +76,7 @@ export function Sidebar({ offline, items, info, active, ancestors, recent, width
       {[{ name: "Favorites", Icon: Star, list: favorites }, { name: "Recent", Icon: Clock, list: recent }].map(({ name, Icon, list }) =>
         list.length>0 && <details open key={name}>
           <summary className="label"><Icon/>{name}<span className="ml-auto">{list.length}</span></summary>
-          {list.map(item => row(item, 0, true))}
+          <PagedItems rows={list} active={ancestors} label={name}>{item=>row(item,0,true)}</PagedItems>
         </details>)}
       <div className="label">Library</div>
       <button className={"tree-row w-full " + (active === "root" ? "selected" : "")} onClick={() => navigate("root")}>

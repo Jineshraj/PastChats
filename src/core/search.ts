@@ -1,5 +1,5 @@
 import { midnight } from "./time.ts";
-import type { ArchiveMessage } from "./archive.ts";
+import { whatsappCaption, type ArchiveMessage } from "./archive.ts";
 
 export const kinds = {
   text:"Text", image:"Images", video:"Videos", sticker:"Stickers", audio:"Audio",
@@ -22,8 +22,12 @@ export const fold = (text: string) => text.normalize("NFC").toLowerCase();
 export const day = (time: number) => new Date(time).toISOString().slice(0,10);
 
 const bits = Object.fromEntries(Object.keys(kinds).map((kind,i) => [kind,1 << i]));
-function classify(row: ArchiveMessage) {
-  let mask = row.type === "text" && row.attachments?.length ? 0 : bits[row.type];
+function classify(row: ArchiveMessage, whatsapp:boolean) {
+  let mask=bits[row.type];
+  if (row.type==="text" && row.attachments?.length) {
+    const caption=whatsapp ? whatsappCaption(row.text) : row.text.trim();
+    if (!caption) mask=0;
+  }
   for (const a of row.attachments ?? []) mask |= bits[a.kind];
   if (row.telegram?.hasLink || /https?:\/\/[^\s<>"']/i.test(row.text)) mask |= bits.link;
   return mask;
@@ -35,9 +39,9 @@ export const PAGE = 2048;
 function bucket(s: string, i: number) {
   return (s.charCodeAt(i-2) * 961 + s.charCodeAt(i-1) * 31 + s.charCodeAt(i)) & 4095;
 }
-export function buildPage(messages: ArchiveMessage[]) {
+export function buildPage(messages: ArchiveMessage[],whatsapp=true) {
   return indexRows(messages.map(m=>({
-    text:fold(m.text), time:m.timestamp, sender:m.sender, sequence:m.sequence, mask:classify(m),
+    text:fold(m.text), time:m.timestamp, sender:m.sender, sequence:m.sequence, mask:classify(m,whatsapp),
   })));
 }
 

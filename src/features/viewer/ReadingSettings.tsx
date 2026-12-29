@@ -1,3 +1,5 @@
+import { localZone } from "@/core/time";
+import type { Platform } from "@/core/platforms";
 import { useRef, useState } from "react";
 import { Minus, Plus, SlidersHorizontal, X } from "lucide-react";
 import { changePerspective } from "@/db/library";
@@ -12,8 +14,8 @@ export function TextSize({size,resize}:SizeProps) {
   </div>;
 }
 
-export function ReadingSettings({id,perspective,participants,size,resize}:SizeProps & {
-  id:string;perspective?:string;participants:string[];
+export function ReadingSettings({id,platform,perspective,participants,size,resize}:SizeProps & {
+  id:string;platform:Platform;perspective?:string;participants:string[];
 }) {
   const dialog=useRef<HTMLDialogElement>(null);
   const [error,setError]=useState(false);
@@ -45,6 +47,8 @@ export function ReadingSettings({id,perspective,participants,size,resize}:SizePr
         <div>Text size <output>{size} px</output></div>
         <TextSize size={size} resize={resize}/>
       </div>
+      <p>Times shown {platform==="instagram" ? "in "+localZone+" (device time)" :
+        platform==="messenger" ? "in UTC" : "as exported, without timezone conversion"}.</p>
       <p className="size-preview" style={{fontSize:size}}>Message preview</p>
     </dialog>
   </>;

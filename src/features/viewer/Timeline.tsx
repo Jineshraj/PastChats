@@ -61,11 +61,14 @@ function MessageRow({ row, platform, body, perspective, color, marked, selected,
           <><bdi className={"sender sender-" + color}>{row.sender || "System"}</bdi>
           <time>{(platform==="instagram"?localClock:clock).format(row.timestamp!)}</time></>}
         <div className="message-actions">
-          {marked && <button title="Remove bookmark" aria-pressed="true" onClick={bookmark}><Bookmark fill="currentColor"/></button>}
+          {marked && !selecting && <button title="Remove bookmark" aria-pressed="true" onClick={bookmark}><Bookmark fill="currentColor"/></button>}
           {selecting && canShare && <button title={selected?"Deselect message":"Select message"} aria-pressed={selected} onClick={select}>
             {selected?<SquareCheck/>:<Square/>}
           </button>}
-          <Actions label="Message actions" detail={row.sender && <p className="full-sender">From <bdi>{row.sender}</bdi></p>}>
+          <Actions label="Message actions" detail={<div className="full-sender">
+            {row.sender && <p>From <bdi>{row.sender}</bdi></p>}
+            <p>{messageStamp({...row,platform}) || "Timestamp unavailable"}</p>
+          </div>}>
             {canShare ? <>
               <button onClick={copy}><Copy/>Copy text</button>
               <button onClick={share}><Share2/>Share text</button>
@@ -126,7 +129,7 @@ export default function Timeline({ conversation, summary, ...tools }: { conversa
       <nav aria-label="Conversation sections">
         {(Object.keys(tabs) as (Group | "Chat")[]).map(name => {
           const Icon = tabs[name];
-          return <button key={name} aria-pressed={tab === name} onClick={()=>{setSource(undefined);setTab(name);}}><Icon/>{name}</button>;
+          return <button key={name} aria-label={name} aria-pressed={tab === name} onClick={()=>{setSource(undefined);setTab(name);}}><Icon/><span>{name}</span></button>;
         })}
       </nav>
       <Health local={conversation.platform==="instagram"} summary={summary} imports={conversation.imports}/>
@@ -224,7 +227,7 @@ function Messages({ conversation, summary, marks, target, jump, selected, toggle
       {focus ? <bdi className="reading-name truncate">{conversation.name}</bdi> : <>
       <span className="chat-count">{messageCount(summary.count)}</span>
       <button title="Jump to date" onClick={jump}><CalendarDays/><span>Jump to date</span></button>
-      <ReadingSettings id={id} perspective={perspective} participants={summary.participants} size={size} resize={resize}/>
+      <ReadingSettings platform={conversation.platform} id={id} perspective={perspective} participants={summary.participants} size={size} resize={resize}/>
       </>}
       {focus && <TextSize size={size} resize={resize}/>}
       <button className="focus-toggle" aria-pressed={focus} title={focus?"Exit focus mode":"Focus mode"} onClick={()=>setFocus(!focus)}>

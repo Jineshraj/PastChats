@@ -6,6 +6,7 @@ const marked=()=>history.state?.pastChatsOverlay===true;
 
 export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, setActive:(id:string)=>void) {
   const reader=useRef<(()=>void) | null>(null);
+  const results=useRef<(()=>void) | null>(null);
   const refresh=useRef<(()=>void) | null>(null);
   const registerBack=useCallback((leave:()=>void)=>{
     reader.current=leave;
@@ -15,9 +16,18 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
       refresh.current?.();
     };
   },[]);
+  const registerResults=useCallback((reopen:()=>void)=>{
+    results.current=reopen;
+    refresh.current?.();
+    return ()=>{
+      results.current=null;
+      refresh.current?.();
+    };
+  },[]);
   function leaveReader() {
-    if (!reader.current) return false;
-    reader.current();
+    const leave=reader.current ?? results.current;
+    if (!leave) return false;
+    leave();
     return true;
   }
   useEffect(()=>{
@@ -29,7 +39,7 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
     let frame=0;
     function sync() {
       if (unwinding) return;
-      const open=!!reader.current || !!dialog() || workspace.classList.contains("mobile-open");
+      const open=!!reader.current || !!results.current || !!dialog() || workspace.classList.contains("mobile-open");
       if (open && !marked()) history.pushState({...history.state,pastChatsOverlay:true},"");
       if (!open && marked() && overlay) {
         unwinding=true;
@@ -57,7 +67,7 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
         // imports and backups must wait for the worker before disappearing.
         if (d.dispatchEvent(new Event("cancel",{cancelable:true}))) d.close();
       } else if (workspace.classList.contains("mobile-open")) setMobile(false);
-      else reader.current?.();
+      else leaveReader();
       schedule();
     }
     // A sheet closes during click capture, before React opens its successor.
@@ -68,7 +78,7 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
     const children=new MutationObserver(schedule);
     children.observe(workspace,{childList:true});
     children.observe(workspace.querySelector("main")!,{childList:true});
-    refresh.current=()=>reader.current ? sync() : schedule();
+    refresh.current=()=>reader.current || results.current ? sync() : schedule();
     window.addEventListener("popstate",back);
     return ()=>{
       refresh.current=null;
@@ -80,11 +90,22 @@ export function useOverlayBack(ready:boolean, setMobile:(open:boolean)=>void, se
   },[ready,setMobile]);
 
   function visitEntry(id:string) {
-    if (location.hash!=="#"+id) {
-      if (marked()) history.replaceState({...history.state,pastChatsOverlay:false},"","#"+id);
-      else location.hash=id;
+    const from=location.hash.slice(1) || "root";
+    if (id!==from) {
+      const state={...history.state,pastChatsOverlay:false,pastChatsFrom:from};
+      if (marked()) history.replaceState(state,"","#"+id);
+      else history.pushState(state,"","#"+id);
     }
     setActive(id);
   }
-  return {visitEntry,registerBack,leaveReader};
+  function visitParent(id:string) {
+    // Consume the real parent entry when available. For a deep link or
+    // cross-folder jump, replace this location without adding a loop.
+    if (!marked() && history.state?.pastChatsFrom===id) history.back();
+    else {
+      history.replaceState({...history.state,pastChatsOverlay:false,pastChatsFrom:null},"","#"+id);
+      setActive(id);
+    }
+  }
+  return {visitEntry,visitParent,registerBack,registerResults,leaveReader};
 }
