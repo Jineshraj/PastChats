@@ -4,17 +4,21 @@ Before changing hostnames, follow the [library migration checklist](domain-migra
 
 This repository prepares a static site. No Cloudflare project, DNS record, deployment token or public release was created during Milestone 6. A preview URL can also be public. Wait for approval before connecting a repository that could start automatic builds, uploading files or changing DNS.
 
-## Unlisted public beta · current hosting choice
+## Public beta
 
-The beta uses Cloudflare Pages Direct Upload on a dedicated project. Access is public. The project name and hostname are omitted from this repository. Cloudflare Access was skipped. Anyone with the URL can use the app, and another visitor cannot see a library stored only in your own browser profile.
+The public site uses the separate `pastchats` Pages Direct Upload project. Set `$env:SITE_URL = "https://pastchats.pages.dev"` and run `npm.cmd run build:pages`, `npm.cmd run typecheck` and `npm.cmd test`. Package only the contents of the root `out/` directory with `_headers` and `index.html` at the ZIP root. Check that robots.txt points to the public sitemap, all listed pages have matching canonical URLs and the workspace remains excluded via both HTML and HTTP headers.
+
+## Original unlisted beta
+
+The [original beta](https://pastchats-beta-e7wic9tkwx.pages.dev/) uses a separate Cloudflare Pages Direct Upload project. It remains accessible with indexing disabled. Keep this hostname working without a redirect so users can open and export their original libraries.
 
 1. Find the stable project hostname in the Cloudflare Pages dashboard. Use that address consistently for testing. A different deployment hostname opens separate browser storage.
 2. Set the PowerShell environment variable `$env:SITE_URL` to the full HTTPS origin. Run `npm.cmd run build:beta`, `npm.cmd test` and `npm.cmd run typecheck`. The build prints a new local package directory and does not upload anything.
 3. Inspect the package's `out/` folder under `.cache/staging/`. Verify that `_headers` contains a global `X-Robots-Tag` with `noindex`, the HTML pages contain noindex metadata, and no sitemap, chat exports, credentials or test fixtures are present. The root-level `out/` is a separate, indexable export.
 4. For an approved update, use the project's **Create deployment** action. Upload the package's static files with `index.html` and `_headers` at the ZIP root. The project uses its own default Pages hostname without a custom domain or Git integration. A push to the code repository does not update the beta.
-5. Check the homepage, each guide and platform page, workspace, worker scripts and manifest from a clean signed-out profile. Confirm indexing headers, CSP, secure routing and a 404 for the sitemap. Verify the offline reload with synthetic data. Do not publish the URL in repository files or public announcements.
+5. Check the homepage, each guide and platform page, workspace, worker scripts and manifest from a clean signed-out profile. Confirm indexing headers, CSP, secure routing and a 404 for the sitemap. Verify the offline reload with synthetic data. Direct new users to the public project.
 
-The public beta allows crawling in `robots.txt` so search engines can read the [noindex directive](https://developers.google.com/search/docs/crawling-indexing/block-indexing). Cloudflare applies [custom response headers](https://developers.cloudflare.com/pages/configuration/headers/) to the static files. These directions depend on crawler compliance and do not restrict who can open the site.
+The original beta allows crawling in `robots.txt` so search engines can read the [noindex directive](https://developers.google.com/search/docs/crawling-indexing/block-indexing). Cloudflare applies [custom response headers](https://developers.cloudflare.com/pages/configuration/headers/) to the static files. These directions depend on crawler compliance and do not restrict who can open the site.
 
 ## Alternative private staging procedure
 

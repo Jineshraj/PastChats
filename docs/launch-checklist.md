@@ -1,6 +1,6 @@
 # PastChats 0.1.0 beta · public launch checklist
 
-**Decision — hold public launch.** Phase 10 is a local release candidate. Deployment, a domain change and search indexing each require the owner’s approval. No release tag is implied. Search exclusion provides no access control.
+**Public beta live.** After Phase 11, the owner approved [pastchats.pages.dev](https://pastchats.pages.dev/) with indexing enabled for public pages. The original beta remains accessible and unlisted. See the [implementation history](../IMPLEMENTATION-HISTORY.md) for deployment checks. Physical phone testing remains open.
 
 ## Candidate evidence
 
@@ -23,7 +23,7 @@
 
 ## Approved deployment and migration
 
-- [ ] Follow the [Pages procedure](cloudflare-pages.md) only after approval. Verify HTTPS, canonical URLs, redirects to `/app/`, security headers, worker scope, cache behavior, icons, manifest and 404s on the intended host. Keep the beta unlisted. Confirm each public page still serves noindex until indexing is separately approved.
+- [x] Verified HTTPS, canonical URLs, redirects to `/app/`, security headers, worker scope, cache behavior, icons, manifest and 404s on the approved public host. The original beta remains unlisted.
 - [ ] Repeat all four imports, search, media, bookmarks, backup and restore against the deployed candidate using disposable profiles. Check offline and online updates from the preceding version. Verify the downloaded artifact matches the intended release.
 - [ ] Before any hostname change, display the [migration notice](domain-migration.md) on the old site. Keep both workspaces accessible. Test transfer with synthetic chats on the actual origins, then verify the source still exports. Do not redirect the original workspace away from its local storage.
 - [ ] After explicit public launch and indexing approval, check production metadata, robots and sitemap on the final address. Keep `/app/` excluded. Check the beta separately. Repeat phone checks, measure performance on real networks and monitor public feedback without collecting conversation content.

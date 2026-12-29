@@ -2,7 +2,11 @@ import { ArrowRight, BookOpen } from "lucide-react";
 import { Platforms, Publication } from "@/site/Publication";
 import { pageMeta } from "@/site/metadata";
 
-export const metadata = pageMeta("/", "PastChats — Private chat archives", "Read, search and back up WhatsApp, Telegram, Messenger and Instagram exports locally. Find step-by-step export guides. No account or cloud sync required.");
+export const metadata = pageMeta(
+  "/",
+  "PastChats — Private Chat Viewer for Exported Messages",
+  "Open, search and back up WhatsApp, Telegram, Messenger and Instagram chat exports in your browser. Your chats stay on your device. No account required.",
+);
 
 export default function Home() {
   return <Publication>

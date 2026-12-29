@@ -1,5 +1,9 @@
 # PastChats
 
+[Open the public beta](https://pastchats.pages.dev/) · [Export guides](https://pastchats.pages.dev/guides/) · [Help and feedback](https://pastchats.pages.dev/support/)
+
+Already using the [original beta](https://pastchats-beta-e7wic9tkwx.pages.dev/app/)? Your library stays at that address in the same browser profile. To move it, [back up and restore your library](docs/domain-migration.md). Keep the unencrypted backup private.
+
 PastChats is a browser-local conversation library. Import [Instagram DMs](docs/instagram-import.md), [Messenger JSON parts and ZIPs](docs/messenger-import.md), [Telegram Desktop JSON and ZIPs](docs/telegram-import.md) or WhatsApp TXT and ZIP exports from Android and iPhone. Search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
 
 See the [public launch checklist](docs/launch-checklist.md) for candidate verification, physical device checks and migration safeguards.

@@ -1835,3 +1835,22 @@ Before selection, the picker shows a short warning and expandable limits. After 
 ### Remaining limitations
 
 These were local tests with synthetic data and emulated touch screens. Physical Android and iPhone file pickers, screen readers, keyboard resizing and memory pressure still require device checks. On small screens, scroll the dialog body to reach additional options. No commit, push or deployment was made. The live beta and indexing policy remain unchanged pending approval.
+
+
+## Public beta launch after Phase 11
+
+### Hosting and discovery
+
+The owner approved a separate Cloudflare Pages project at [pastchats.pages.dev](https://pastchats.pages.dev/). The previous address continues to serve the original unlisted Phase 11 build without a redirect. Libraries are local to their browser profile and origin. Existing users can stay on that site or move a private, unencrypted backup using the [migration guide](docs/domain-migration.md).
+
+The public build used SITE_URL=https://pastchats.pages.dev and npm run build:pages. It includes the homepage and social metadata changes on top of Phase 11 commit 9683a5e. The 112-file Direct Upload ZIP had SHA-256 A0B8511DC265D4007D4D93CF14FC461AEA5A826A4B97FCEE324112F22D9AFB11. The public offline cache is pastchats-shell-6fffe793d5f94f38. The original beta retains pastchats-shell-23a15c358a700b51.
+
+The public robots file advertises 15 sitemap URLs. Each has a distinct title and description, a matching canonical link and public social metadata. The library stays outside the sitemap with noindex in the document and HTTP headers. The previous project retains site-wide noindex and returns 404 for the sitemap. These checks establish eligibility for public indexing. Search engines decide when to crawl and list pages.
+
+### Problems and verification
+
+- Several routes briefly returned HTTP 522 during Cloudflare provisioning. Two subsequent complete passes matched the public HTML, workers, redirects, security headers and 38 offline asset digests. The separate old-site check also matched the prior build.
+- Type checking and 83 automated tests passed. On the public site, Chrome touch emulation covered portrait and landscape navigation, imports, nested destinations, selection, search, galleries, bookmarks and backup scopes across WhatsApp, Telegram, Messenger and Instagram. All 15 public pages fit 320, 390 and 568 pixel widths. A 25.6 MiB synthetic WhatsApp ZIP exercised the compact preview and warning details.
+- Standalone files and ZIPs imported offline in disposable profiles. Restored message and attachment hashes, bookmarks and import history matched. No unexpected application requests were observed.
+- In a separate test using both live addresses in one profile, the public site started empty. A full backup from the original beta restored all four synthetic chats on the new site. An initial test waited for a folder row while the original URL still pointed at a conversation. Opening the original library root before the offline reload corrected the test. The source library matched the initial snapshot and produced a second backup.
+- Physical Android and iPhone browsers, installed mobile apps and real device memory pressure remain unverified. No private exports were used.
