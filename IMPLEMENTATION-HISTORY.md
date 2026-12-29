@@ -1744,3 +1744,52 @@ For multi-chat previews the worker supplies selected names, message counts, pars
 Mobile coverage used emulation. A simulated viewport change cannot establish actual Android keyboard behavior, iPhone Safari layout, system Back gestures, native sharing or screen reader behavior. Physical phone checks remain pending. The library timings describe small synthetic text chats on this computer. Paging limits rows per branch. Metadata, search scope choices and expanded branches still scale with library size. An older library can take longer on its first search while cached pages rebuild. No automatic backup or storage guarantee is implied.
 
 Phase 9 was tested locally. No commit, push, deployment or change to search engine indexing was made. Deployment awaits approval.
+
+## Phase 10 final launch preparation
+
+The local release candidate uses PastChats 0.1.0 beta and offline shell `pastchats-shell-67cdaf8fde997975`. The [launch checklist](docs/launch-checklist.md) records completed tests, outstanding physical checks, release decisions and rollback precautions. This phase leaves the archive schema, import limits, backup format, viewer and original HTML prototype unchanged.
+
+### Public information and safe support
+
+**Problem.** The footer explained some storage risks, but someone about to import a private export had to piece together important limits from several screens. A user looking for help could inadvertently post a real export to a public issue.
+
+**Changes.** Added static privacy, terms of use, compatibility, help and feedback, and release notes pages. The privacy page separates local processing and storage from site requests, downloads, deliberate sharing and third-party links. The help page starts with an apparently empty library, then covers moving addresses, unsupported exports, missing media, backup problems, offline use and updates. It explains the public visibility of GitHub issues and asks for synthetic examples. The release page takes the version from the package. The owner still needs to review policy wording and reporting arrangements before public launch.
+
+**Build issue.** The static export step had an explicit list of pages where it removed Next.js scripts. Adding routes without updating that list would leave unnecessary scripts on those pages. A shared resource list now feeds the footer, sitemap and static processing. The repository excludes JSON chat exports, so the initial status check also showed that the new list would be omitted from Git. Added an exception for exactly `src/site/resources.json`. Other JSON exports remain ignored. The export test checks the 15 public routes for metadata, links, distinct titles, sitemap inclusion and script-free HTML. The unlisted package removes the sitemap and sets noindex separately.
+
+### Finding the right file on a phone
+
+**Problem.** Long continuous instructions were difficult to resume after switching apps. There was no way to skip directly to the import steps. A generic link back to the library could also require finding the platform again.
+
+**Changes.** Split the shared public and offline instructions into export, import and limits sections. Public guides use native jump links and keep Open library within reach on taller screens. Short landscape screens release the header to leave more reading space. The guide returns directly to the corresponding platform. The home page calls out HTML and device backup exclusions and WhatsApp-only merging. Compatibility covers multipart selection, clocks, unsupported variants, memory limits, trusted portable files and playback differences.
+
+**Verification.** At 320 px wide, measured document heights including the footer were 2,082 px for WhatsApp, 2,184 for Telegram and 2,308 each for Messenger and Instagram. All four were shorter than in the preceding review. The [public audit](tests/readiness-browser.mjs) checked that headings remained visible after each jump. The [touch test](tests/polish-browser.mjs) opened each guide, tapped Import, checked the visible action and verified the matching library heading and Import here control. It also opened each bundled guide offline. The public pages require a connection.
+
+### Installed app, updates and browser storage
+
+**Problem.** Chrome reported a successful automated install and launch. Edge timed out on its headless launch request. In desktop mode both browsers returned a target ID, yet neither test could initially confirm a standalone window. Waiting longer and removing viewport emulation did not resolve it.
+
+**Investigation.** A second local test runner initially could not use the installation command over its default connection. Using a pipe allowed the test to inspect the launched document. It reported browser display mode in both browsers even though the manifest specifies standalone. A target ID alone did not prove the app opened in its own window.
+
+**Resolution.** The [desktop test](tests/pwa-browser.mjs) now explicitly chooses windowed launch on the temporary installation, checks the standalone media query, opens the migrated folder and checks its saved conversation again after an offline reload. Chrome 159 and Edge 159 both passed. The runner removed the temporary installations. This changes only test settings. Default installation behavior and manual launch still need a human check.
+
+The same tests migrated a version 1 database to version 4, retained a nested chat, added the Instagram root, rejected a mismatched cache replacement, repaired a missing asset after reconnecting and kept the active version available through a failed update. A valid update waited until the old workspace closed. Offline aliases preserved the requested folder. The waiting notice cleared on the new version.
+
+### Migration rehearsal and candidate safety
+
+The [migration test](tests/launch-browser.mjs) used separate loopback origins on 127.0.0.1 and localhost. It backed up a synthetic four-platform library, checked conflict predictions on the source, confirmed the destination was empty, restored the verified ZIP and compared messages, files, imports and bookmarks. Both copies remained readable. The destination reopened offline and retried a saved image. The source reopened offline, downloaded another backup and verified it. No DNS, redirect, live storage or hostname changed.
+
+The [candidate check](tests/candidate-browser.mjs) ran against the local unlisted package. All 19 HTML documents carried noindex, the global indexing header was present, the sitemap was absent and all 38 offline assets matched their SHA-256 values. The local ZIP contained 111 static files, passed the ZIP integrity check and had SHA-256 `371d8a7ab2a6c5fa3fe48610baf88096ba7d3859be2e5f0a07165997a584006d`. This identifies this specific local package. Rebuilds can have different hashes.
+
+### Regression, accessibility and performance results
+
+- The unlisted production build, TypeScript and 81 of 81 automated tests passed. Chrome 159, Firefox 161 and Edge 159 passed the four-platform browser checks, including offline reload after stopping the local server.
+- Chrome touch emulation covered WhatsApp at 320 px, Telegram at 375 px, Messenger at 360 px and Instagram at 390 px, plus narrow landscape and tablet checks. Synthetic standalone files and ZIPs, selection, nested destinations, empty entries, search, bookmarks, galleries, media retry, sharing controls, navigation and reading positions passed. The three backup scopes passed on each platform. A fresh offline restore matched message and file hashes, import history and bookmarks. The request checks observed no unexpected application requests.
+- Automated accessibility checks found no violations in the sampled desktop and mobile public pages, expanded help questions and tested workspace states. Layout checks covered widths of 320, 360, 375, 390, 568, 768 and 1,280 px. The home page loaded 241,028 encoded bytes on loopback. These measurements do not establish real network or assistive technology performance.
+- The offline library test imported 1,000 small Telegram chats in about 9.0 seconds and another 4,000 in 26.9 seconds including review. The main list held 50 rows and the sidebar 61 at both sizes. Four queries over 105,000 synthetic messages took 679, 273, 298 and 200 ms. Other local tests were running during parts of this check. These are observations on this machine, not device performance guarantees.
+
+### Remaining launch checks
+
+Neither an Android phone nor an iPhone was available for a physical run. Generated new synthetic phone fixtures and expanded the [device checklist](docs/physical-device-checklist.md). Native pickers, sharing, keyboard and gesture behavior, screen readers, memory pressure, Home Screen storage sharing and real updates remain unverified. The final HTTPS origin and real account export menus also need confirmation. Keep the old site available throughout any approved move.
+
+No commit, push, tag, deployment, indexing change or public launch was performed during Phase 10.

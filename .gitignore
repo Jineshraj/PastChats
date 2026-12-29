@@ -164,6 +164,7 @@ IndexedDB/
 !/package.json
 !/package-lock.json
 !/tsconfig.json
+!/src/site/resources.json
 !/public/archive.svg
 !/public/library.svg
 !/public/app/icon-192.png

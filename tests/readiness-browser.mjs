@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import resources from "../src/site/resources.json" with { type: "json" };
 
 const tool=createRequire(resolve(".cache/readiness/runner.cjs"));
 const puppeteer=tool("puppeteer-core");
@@ -49,11 +50,14 @@ async function test() {
     if(url.origin!==origin || req.method()!=="GET" || url.search || (engine!=="firefox" && req.postData())) issues.push("Unexpected request "+url.pathname);
   });
   if(mode==="audit") {
-    for(const path of ["/","/guides/","/whatsapp/","/guides/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/","/messenger/","/instagram/","/guides/instagram/"]) {
+    for(const path of ["/","/guides/",...Object.keys(resources),"/whatsapp/","/guides/whatsapp/","/guides/messenger/","/telegram/","/guides/telegram/","/messenger/","/instagram/","/guides/instagram/"]) {
       const response=await page.goto(origin+path);
       if (/^\/guides\/.+\/$/.test(path)) assert.match(await page.$eval("article",e=>e.innerText),/Import chat in My Archives or Import here/);
       if (/^\/(whatsapp|telegram|messenger|instagram)\/$/.test(path)) assert.match(await page.$eval("body",e=>e.innerText),/Choose Import here/);
-      if (staging) assert.match(response.headers()["x-robots-tag"],/noindex/);
+      if (staging) {
+        assert.match(response.headers()["x-robots-tag"],/noindex/);
+        assert.match(await page.$eval('meta[name="robots"]',e=>e.content),/noindex/);
+      }
       await page.evaluate(async()=>{await document.fonts.ready;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
       await page.waitForFunction(()=>performance.getEntriesByName("first-contentful-paint").length>0,{timeout:2500}).catch(()=>{});
       await audit(path);
@@ -62,8 +66,30 @@ async function test() {
         fcp:performance.getEntriesByName("first-contentful-paint")[0]?.startTime,
         dom:performance.getEntriesByType("navigation")[0].domContentLoadedEventEnd,
       })));
-      for (const width of [320,360,768,1280]) {
-        await page.setViewport({width,height:740});
+      for (const width of [320,360,375,390,568,768,1280]) {
+        await page.setViewport({width,height:width===568?320:740});
+        if(width===320) {
+          await audit(path+" mobile");
+          if(path==="/support/") {
+            for(const item of await page.$$("summary")) await item.click();
+            assert.equal((await page.$$("details[open]")).length,5);
+            await audit("expanded help");
+          }
+          if(path.startsWith("/guides/") && path!=="/guides/") {
+            console.log(path,"mobile height",await page.evaluate(()=>document.documentElement.scrollHeight));
+            const target="/app/#"+path.split("/")[2];
+            assert.equal(await page.$eval(".guide-bar .btn",e=>e.getAttribute("href")),target);
+            for (const id of ["import","limits","prepare"]) {
+              await click('nav a[href="#'+id+'"]');
+              await page.waitForFunction(id=>location.hash==="#"+id,{},id);
+              assert.ok(await page.evaluate(id=>{
+                const heading=document.getElementById(id).getBoundingClientRect();
+                const bar=document.querySelector(".guide-bar").getBoundingClientRect();
+                return heading.top>=bar.bottom && heading.bottom<=innerHeight && bar.top===0;
+              },id),path+" "+id+" obscured");
+            }
+          }
+        }
         if(path==="/" && width===320 && process.argv.includes("--screenshots"))
           await page.screenshot({path:".cache/readiness/home.png",fullPage:true});
         if (await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1)) issues.push("overflow "+path+width);

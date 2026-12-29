@@ -171,6 +171,20 @@ try {
   await guide.locator('a[target="_blank"]').waitFor();
   await tap(".export-help [title=Close]");
   await guide.waitFor({state:"hidden"});
+  for(const [platform,width] of [["WhatsApp",320],["Telegram",375],["Messenger",360],["Instagram",390]]) {
+    const id=platform.toLowerCase();
+    await size(width,667);
+    await p.goto(new URL("/guides/"+id+"/",root).href);
+    await tap('nav a[href="#import"]');
+    await visible("#import");
+    await visible(".guide-bar .btn");
+    await shot(platform+"-public");
+    await tap(".guide-bar .btn");
+    await button("Import here").waitFor();
+    await p.getByRole("heading",{name:platform,exact:true}).waitFor();
+    assert.equal(new URL(p.url()).hash,"#"+id);
+  }
+  console.log("All four mobile public guides returned to the correct platform");
   assert.deepEqual(errors,[]);
   console.log("Offline reload, bookmarks and website links on reconnect passed");
 } finally {

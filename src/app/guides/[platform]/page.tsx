@@ -14,11 +14,14 @@ export default async function Guide({ params }: Route) {
   const { platform } = await params;
   const guide = guides[platform];
   const name = platforms[platform];
-  return <Publication><article className="article">
+  return <Publication library={platform}><article className="article guide-article">
     <a href="/guides/">All export guides</a>
     <h1>How to export {name} chats</h1>
+    <nav className="resource-links" aria-label="Guide sections">
+      <a href="#prepare">Export</a><a href="#import">Import</a><a href="#limits">File limits</a>
+    </nav>
     <GuideInstructions platform={platform}/>
-    <p><a href={"/app/#"+platform}>Open {name} in PastChats</a></p>
+    <a className="btn primary" href={"/app/#"+platform}>Open {name} in PastChats</a>
     <p><a href={guide.source} rel="noreferrer">{name} help</a> · <a href={`/${platform}/`}>{name} archives</a></p>
   </article></Publication>;
 }

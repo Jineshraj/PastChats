@@ -31,7 +31,7 @@ test("staging keeps the workspace policy and excludes every page from indexing",
 });
 test("public pages have distinct titles, canonical URLs and sitemap entries", {skip: !built}, async () => {
   const sitemap = await readFile("out/sitemap.xml","utf8");
-  const paths = ["/","/guides/",...["whatsapp","telegram","messenger","instagram"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];
+  const paths = ["/","/guides/","/privacy/","/terms/","/compatibility/","/support/","/releases/",...["whatsapp","telegram","messenger","instagram"].flatMap(id => ["/"+id+"/","/guides/"+id+"/"])];
   const manifest=JSON.parse(await readFile("out/app/manifest.webmanifest","utf8"));
   for(const name of ["WhatsApp","Telegram","Messenger","Instagram"]) {
     assert.ok(manifest.description.includes(name));
@@ -53,7 +53,7 @@ test("public pages have distinct titles, canonical URLs and sitemap entries", {s
     assert.ok(html.includes('property="og:url" content="'+canonical+'"'));
     assert.equal((html.match(/<h1\b/g)??[]).length,1);
     assert.doesNotMatch(html,/<script\b|as="script"|<div hidden id=/);
-    assert.ok(html.includes('href="/app/"'));
+    assert.ok(html.includes('href="/app/"') || (path.startsWith("/guides/") && html.includes('href="/app/#'+path.split("/")[2]+'"')));
     for(const [,href] of html.matchAll(/<a\b[^>]*href="(\/[^"]*)"/g)){
       const local=new URL(href,canonical);
       assert.ok(existsSync("out"+local.pathname+"index.html"),href);

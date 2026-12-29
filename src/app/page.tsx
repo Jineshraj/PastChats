@@ -20,7 +20,7 @@ export default function Home() {
     <section id="platforms">
       <h2>Supported chat exports</h2>
       <Platforms/>
-      <p className="preview-note">TXT and JSON files contain messages. For attachments, choose a ZIP with the original chat files and media folders.</p>
+      <p className="preview-note">Device backups and HTML are unsupported. For media, keep the original folders in one ZIP. Only WhatsApp supports adding messages to an existing chat. <a href="/compatibility/">Check formats and limits</a></p>
     </section>
   </Publication>;
 }

@@ -191,6 +191,20 @@ try {
   await next.getByRole("button",{name:"Retry preview"}).tap();
   await decode(next.locator(".gallery-card img").first());
   assert.deepEqual(await snapshot(next),old);
+  // A migration must leave the source usable even if the destination is abandoned.
+  await p.reload();
+  await el(".file-row").first().waitFor();
+  assert.deepEqual(await snapshot(p),old);
+  await tap(".expand");
+  await tap("aside > button.tree-row");
+  const secondDownload=p.waitForEvent("download");
+  await tap(".backup-dialog .primary");
+  const secondFile=await secondDownload;
+  assert.ok((await readFile(await secondFile.path())).length>0);
+  await el(".restore-pick input").setInputFiles(await secondFile.path());
+  await el(".restore-summary").waitFor();
+  assert.deepEqual(await snapshot(p),old);
+  console.log("Original library reopened offline and created another verifiable backup after migration");
   // Simulate a large media total in this disposable profile only. This checks the
   // warning threshold and scope, without allocating 128 MiB or writing a download.
   await p.evaluate(()=>new Promise((resolve,reject)=>{

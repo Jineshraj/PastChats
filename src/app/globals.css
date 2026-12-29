@@ -62,16 +62,36 @@ button:disabled { opacity:.5; cursor:default }
 .article ol { list-style:decimal; padding-left:1.3em }
 .article li { padding:6px }
 .article p a { text-decoration:underline; text-underline-offset:3px }
+.resource-links { display:flex; flex-wrap:wrap; gap:0 22px; margin-top:12px }
+.resource-links a,.preview-note a { color:var(--blue); text-decoration:underline; text-underline-offset:3px }
+.resource-links a,.sitebar nav a:not(.btn,.hidden) { display:inline-flex; align-items:center; min-height:44px }
+.article details { border-top:1px solid var(--line); max-width:68ch; font-size:clamp(16px,1.35vw,19px) }
+.article summary { font-weight:500; padding:14px 0 }
+.article details[open] summary { color:var(--blue); padding-bottom:0 }
+.article { overflow-wrap:anywhere }
+.article .btn { white-space:normal; text-align:center }
+.guide-article .resource-links { border-block:1px solid var(--line) }
+.guide-article li::marker { color:var(--blue); font-weight:600 }
+@media(min-height:520px) {
+  .guide-bar { position:sticky; top:0; z-index:1; background:var(--canvas) }
+  .guide-article :is(h2,a) { scroll-margin-top:96px }
+}
 @media(max-width:980px) {
   .platform-link { padding:14px; gap:10px }
   .publication { width:91% }
   .hero h1 { font-size:5.9vw }
 }
 @media(max-width:767px) {
+  .article { padding:26px 0 38px }
+  .article h1 { font-size:clamp(36px,9vw,46px); margin:16px 0 }
+  .article h2 { margin:28px 0 12px; font-size:26px }
+  .article p:not(.platform-link p),.article ol { margin:12px 0; line-height:1.5 }
+  .article li { padding:5px 0 5px 4px }
+  .article .btn { padding:8px 12px }
   .publication { width:89% }
   .sitebar { height:68px }
   .sitebar nav { gap:13px; font-size:13px }
-  .sitebar .btn { padding:0 9px; min-height:34px }
+  .sitebar .btn { padding:0 9px; min-height:44px }
   .brand { font-size:18px; gap:4px }
   .hero h1 { font-size:clamp(42px,11.3vw,62px) }
   .hero { gap:20px; padding:42px 0 24px }

@@ -37,7 +37,11 @@ try {
   assert.ok(await ready);
   server.listen(3146,"127.0.0.1");
   await once(server,"listening");
-  const context=await chromium.launchPersistentContext("",{channel:process.argv.includes("--edge")?"msedge":"chrome",headless:true});
+  const desktop=process.argv.includes("--desktop");
+  const context=await chromium.launchPersistentContext("",{
+    channel:process.argv.includes("--edge")?"msedge":"chrome", headless:!desktop,
+    ...(desktop ? {viewport:null} : {})
+  });
   browser=context;
   console.log(context.browser()?.version());
   const page=await context.newPage();
@@ -170,8 +174,38 @@ try {
     const params={manifestId:origin+"/app/"};
     await client.send("PWA.install",params);
     try {
+      // Automation can install in browser-tab mode even with a standalone manifest.
+      // Select windowed launch only for this disposable test installation.
+      if(desktop) await client.send("PWA.changeAppUserSettings",{...params,displayMode:"standalone"});
       const launched=await client.send("PWA.launch",params);
       assert.ok(launched.targetId);
+      if(desktop) {
+        // The launch acknowledgement can arrive before the app window attaches.
+        let standalone;
+        const deadline=Date.now()+20000;
+        while(!standalone && Date.now()<deadline) {
+          for(const tab of context.pages()) {
+            if(!tab.url().startsWith(params.manifestId)) continue;
+            if(await tab.evaluate(()=>matchMedia("(display-mode: standalone)").matches).catch(()=>false)) {
+              standalone=tab;
+              break;
+            }
+          }
+          if(!standalone) await new Promise(resolve=>setTimeout(resolve,200));
+        }
+        if(!standalone) {
+          const {targetInfo}=await client.send("Target.getTargetInfo",{targetId:launched.targetId});
+          console.log("Launch target",targetInfo.type,targetInfo.url,"attached",targetInfo.attached);
+          throw Error("No standalone app window detected");
+        }
+        // The manifest starts at the library root. The migrated chat is inside a folder.
+        await standalone.goto(origin+"/app/#legacy");
+        await standalone.locator('main [title="Saved entry"]').waitFor();
+        await context.setOffline(true);
+        await standalone.reload();
+        await standalone.locator('main [title="Saved entry"]').waitFor();
+        console.log("Standalone display, migrated library and offline reload confirmed");
+      }
       console.log("Isolated PWA installed and launched");
     } finally {
       await client.send("PWA.uninstall",params);

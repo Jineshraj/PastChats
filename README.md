@@ -2,6 +2,8 @@
 
 PastChats is a browser-local conversation library. Import [Instagram DMs](docs/instagram-import.md), [Messenger JSON parts and ZIPs](docs/messenger-import.md), [Telegram Desktop JSON and ZIPs](docs/telegram-import.md) or WhatsApp TXT and ZIP exports from Android and iPhone. Search across archives, bookmark messages and share selected text. The read-only timeline includes attachment galleries and health reports. Use **Backup & storage** to save or restore a portable copy. Keep original exports and independent copies outside the browser.
 
+See the [public launch checklist](docs/launch-checklist.md) for candidate verification, physical device checks and migration safeguards.
+
 ## Run locally
 
 Use Node 22.15 or newer in the Node 22 line and npm. From the project folder, run the following commands.

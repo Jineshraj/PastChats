@@ -10,7 +10,7 @@ export default function Guides() {
     <Platforms index/>
     <h2>Which files can I open?</h2>
     <p>Use a WhatsApp text export, Telegram Desktop’s <code>result.json</code> or <code>message_1.json</code> and its numbered parts from Facebook Messenger or Instagram. For a multipart chat, choose all its JSON files together.</p>
-    <p>PastChats accepts one standard ZIP at a time. HTML, encrypted archives, split ZIP volumes and device backups are unsupported. Media playback depends on your browser.</p>
+    <p>PastChats accepts one standard ZIP at a time. HTML, encrypted archives, split ZIP volumes and device backups are unsupported. <a href="/compatibility/">Check file limits and playback support</a>.</p>
     <p>To restore a <code>.pastchats.zip</code> backup, open <a href="/app/">your library</a> and choose <strong>Backup &amp; storage</strong>.</p>
   </article></Publication>;
 }

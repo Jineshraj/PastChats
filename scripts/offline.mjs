@@ -1,12 +1,13 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { pagesHeaders, policyFor } from "./headers.mjs";
+import resources from "../src/site/resources.json" with { type: "json" };
 
 // The publication routes use static text, CSS and ordinary anchors.
 // Avoid hydrating a second application there. Leave the workspace intact.
 const platforms=["whatsapp","telegram","messenger","instagram"];
-for (const path of ["","guides/",...platforms.flatMap(p=>[p+"/","guides/"+p+"/"])]) {
-  const file="out/"+path+"index.html";
+for (const path of ["/","/guides/",...Object.keys(resources),...platforms.flatMap(p=>["/"+p+"/","/guides/"+p+"/"])]) {
+  const file="out"+path+"index.html";
   const html=(await readFile(file,"utf8"))
     .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"")
     .replace(/<link\b[^>]*\bas="script"[^>]*>/gi,"");
