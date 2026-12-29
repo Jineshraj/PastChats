@@ -104,6 +104,8 @@ async function test() {
     process.stdin.unref();
     console.log("BEGIN",Date.now());
     await click(".rail-actions button");
+    assert.match(await page.$eval(".import-dialog",e=>e.innerText),/run out of memory/);
+    await click(".import-limits summary");
     assert.match(await page.$eval(".import-dialog",e=>e.innerText),/1\.8 GiB of browser memory/);
     await (await page.$("input[type=file]")).uploadFile(resolve(fixture));
     await page.waitForSelector(".import-results,.import-dialog [role=alert]",{timeout:120000});

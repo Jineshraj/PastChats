@@ -1,61 +1,28 @@
-import { messageStamp } from "@/core/selection";
-import { localDate, localZone } from "@/core/time";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { FileText, Import, LockKeyhole, Pencil, TriangleAlert, X } from "lucide-react";
+import { DateSelector, FileLimits, ImportDetails, ImportOverview } from "./ImportPreview";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { FileText, Import, LockKeyhole, TriangleAlert, X } from "lucide-react";
 import type { Conversation, Item } from "@/core/library";
 import { chatDates, type LibraryInfo } from "@/core/libraryInfo";
-import { displayDate, type Preview, type DateChoice } from "@/core/parsers/whatsapp";
+import { dateWarning, type DateChoice } from "@/core/parsers/whatsapp";
 import { platforms, type Platform } from "@/core/platforms";
 import { ChatPicker } from "./ChatPicker";
-import type { ChatReview, ChatChoice, ImportRequest, ImportResponse } from "@/core/import";
+import type { ChatReview, ChatChoice, ImportPreview, ImportRequest, ImportResponse } from "@/core/import";
 import { spaceWithout, unlinkedFiles, type MergePlan, type UnlinkedFile } from "@/core/merge";
 import { FileReview, MergeWarning } from "./ImportSafety";
 import { bytes, type Report } from "@/core/archive";
 
 type Props = { items: Item[]; info:LibraryInfo; destination: string; here: boolean; currentChat?:Conversation; pinnedChat?: Conversation; newChat: () => void; close: () => void; done: (id: string,message?:string) => void };
-const orders = { auto: "Detect automatically", DMY: "Day / Month / Year", MDY: "Month / Day / Year", YMD: "Year / Month / Day" };
 
 function BatchReview({reviews}:{reviews:ChatReview[]}) {
   const [limit,setLimit]=useState(25);
   return <details className="batch-review">
-    <summary>Selected conversations · {reviews.length}</summary>
+    <summary>{reviews.length.toLocaleString()} selected<span className="sr-only"> conversations</span></summary>
     <ul>{reviews.slice(0,limit).map(({name,count,warnings},i)=><li key={i}>
       <bdi>{name}</bdi> · {count.toLocaleString()} {count===1?"message":"messages"}
       {warnings.map((w,n)=><p key={n}><TriangleAlert/>{w}</p>)}
     </li>)}</ul>
     {limit<reviews.length && <button type="button" className="btn" onClick={()=>setLimit(limit+25)}>Show more</button>}
   </details>;
-}
-
-function PreviewDetails({ preview: p, platform, children }: { preview: Preview; platform:Platform; children?:ReactNode }) {
-  const [limit,setLimit]=useState(100);
-  return <div className="import-results grid gap-3">
-    <div className="stats">
-      <div><span>Messages</span><strong>{p.count.toLocaleString()}</strong></div>
-      <div><span>Participants</span><strong>{p.participants.length}</strong></div>
-      <div><span>Date range</span><strong>{p.start !== null && p.end !== null
-        ? (platform==="instagram"?localDate:displayDate).formatRange(p.start, p.end) : "Unavailable"}</strong></div>
-    </div>
-    {p.warnings.length > 0 && <div className="import-warnings" role="status">
-      {p.warnings.slice(0,10).map(w => <p key={w}><TriangleAlert/>{w}</p>)}
-      {p.warnings.length>10 && <p>Review individual conversations for all warnings.</p>}
-    </div>}
-    {children}
-    <details><summary>{p.samples.length?"Preview messages and participants":"Participants and import details"}</summary>
-    <p>{p.system} system · {p.unknown} unrecognized · {orders[p.order]}</p>
-    {!!p.participants.length && <details><summary>Participants · {p.participants.slice(0, 4).join(", ")}{p.participants.length > 4 && "…"}</summary>
-      <div className="max-h-28 overflow-auto py-2">{p.participants.slice(0,limit).map(name => <div key={name} dir="auto">{name}</div>)}
-        {p.participants.length>limit && <button type="button" className="btn" onClick={()=>setLimit(limit+100)}>Show more</button>}
-      </div>
-    </details>}
-    {!!p.samples.length && <div className="samples">
-      {p.samples.map((m,i) => <div key={i}>
-        <span>{messageStamp({...m,platform}) || "Unrecognized"}</span>
-        <p dir="auto"><strong>{m.sender || (m.timestamp === null ? "" : "System")} </strong>{m.text}</p>
-      </div>)}
-    </div>}
-    </details>
-  </div>;
 }
 
 export function ImportDialog({ items, info, destination, here, currentChat, pinnedChat, newChat, close, done }: Props) {
@@ -86,7 +53,7 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
   // An explicit "Import here" must never silently fall back to another platform.
   const preferred=location ?? destination;
   const folder=folders.some(f=>f.id===preferred) ? preferred : here || location ? "" : platform;
-  const [preview, setPreview] = useState<Preview>();
+  const [preview, setPreview] = useState<ImportPreview>();
   const [target,setTarget]=useState(mergeId);
   const [merge,setMerge]=useState<MergePlan>();
   const [confirmed,setConfirmed]=useState(false);
@@ -242,9 +209,11 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
     item.imports?.some(record=>record.file===file.name && record.bytes===bytesChosen));
   const existing=emptyChat?.id || target;
   const selected=info.byId.get(existing || folder);
-  const destinationPath=selected ? info.path(selected) : "";
-  // Keep the leaf visible when a deep path needs to be truncated.
-  const destinationLabel=<>To <strong className="truncate font-normal" dir="rtl"><bdi>{destinationPath}</bdi></strong></>;
+  const dateReview=dateRequired || preview?.warnings.includes(dateWarning);
+  const dateSelector=preview && platform==="whatsapp" && file ?
+    <DateSelector preview={preview} order={order} disabled={saving} change={choice=>read(file,choice,target,format)}/> : null;
+  const large=bytesChosen>=128*1024**2 || (report?.fileBytes ?? 0)>=128*1024**2 ||
+    (!!file && !/\.zip$/i.test(file.name) && bytesChosen>=16*1024**2);
   const changed=!!pinnedChat && (!selected || selected.name!==pinnedChat.name ||
     selected.parentId!==pinnedChat.parentId || (emptyChat && selected.kind==="conversation" && !!selected.summary));
   const conflicts=useMemo(()=>preview && !existing && folder ?
@@ -253,6 +222,10 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
   const destinationReady=!changed && selected && (emptyChat ? platform===emptyChat.platform && batchCount<=1 :
     target ? merge?.id===target && chats.some(c=>c.id===target) : title.trim() && selected.kind!=="conversation");
   const ready = preview && !preview.needsChoice && preview.start !== null && destinationReady && !pending && !insufficient && status==="idle";
+  const changeSelection=catalog && preview && <button type="button" className="accent change-selection"
+    disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>
+    Change selection
+  </button>;
   function changeDestination() {
     const select=target ? targetSelect.current : folderSelect.current;
     select?.focus({preventScroll:true});
@@ -285,9 +258,17 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
           <button type="button" className="accent justify-self-start" onClick={newChat}>Import as a new conversation</button>}
         <label className={"file-picker"+(file?" picked":"")}>
           {file ? <FileText/> : <Import/>}
-          <strong>{parts.length?(parts.length+1)+" JSON parts":file?.name ?? "Choose a chat export"}</strong>
-          <p>{file ? bytes(bytesChosen)+" · Choose a different file" : pinnedChat ? platforms[pinnedChat.platform]+" · "+(pinnedChat.platform==="whatsapp"?"TXT":"JSON")+" or ZIP" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
-          <input aria-label="Chat export or numbered JSON parts" multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
+          {file ? <>
+            <span className="picked-name">
+              <strong className="truncate block" dir="auto" title={file.name}>{parts.length?(parts.length+1)+" JSON parts":file.name}</strong>
+              <span>{bytes(bytesChosen)}</span>
+            </span>
+            <span className="accent">Change</span>
+          </> : <>
+            <strong>Choose a chat export</strong>
+            <p>{pinnedChat ? platforms[pinnedChat.platform]+" · "+(pinnedChat.platform==="whatsapp"?"TXT":"JSON")+" or ZIP" : "WhatsApp · Telegram · Messenger · Instagram"}</p>
+          </>}
+          <input aria-label={file?"Change chat export":"Chat export or numbered JSON parts"} multiple type="file" accept=".txt,.json,.zip,text/plain,application/json,application/zip" disabled={saving}
             onChange={e => {
               const [selected,...extra]=Array.from(e.target.files??[]);
               if (!selected) return;
@@ -299,11 +280,9 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
             }}/>
         </label>
         {!file && <p>TXT or JSON up to 32 MiB total · One ZIP up to 1 GiB.</p>}
-        {(!file || bytesChosen>=16*1024**2 || (report?.fileBytes ?? 0)>=128*1024**2 || error) &&
-          <p className="memory-warning">Large files can exhaust memory. A 1 GiB test used about 1.8 GiB of browser memory. On phones, choose shorter date ranges or export without media.</p>}
-        {(!file || error || (file && bytesChosen>=16*1024**2)) && <details className="import-limits">
-          <summary>File limits and supported formats</summary>
-          <p>ZIP up to 1 GiB on disk and expanded, 10,000 entries and 128 MiB per attachment. UTF-8 transcripts up to 32 MiB and 250,000 messages. Choose WhatsApp TXT, Telegram result.json or Messenger or Instagram message_1.json and its numbered parts together. For media, use one ZIP with the original folders. HTML and separate encrypted storage downloads are unsupported.</p>
+        {(!file || large) && <p className="memory-warning">Large imports can run out of memory. On phones, try a smaller export or omit media.</p>}
+        {!preview && !picking && <details className="import-limits">
+          <summary>File limits and supported formats</summary><FileLimits/>
         </details>}
         {error && <p role="alert">{error}</p>}
         {mixed.length>0 && file && <div className="grid gap-2">
@@ -314,22 +293,15 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
             {mixed.filter(kind=>!pinnedChat || kind===pinnedChat.platform).map(kind=><button key={kind} type="button" className="btn" onClick={()=>read(file,"auto",mergeId,kind,parts)}>{platforms[kind]}</button>)}
           </div>
         </div>}
-        {preview && <PreviewDetails preview={preview} platform={platform}>
-          {platform==="whatsapp" && file && <details className="date-options" open={!!dateRequired}>
-            <summary>{dateRequired?"Choose date order":"Date order · "+preview.order}</summary>
-            <label><span className="sr-only">Date order</span><select disabled={saving} value={order} onChange={e=>read(file,e.target.value as DateChoice,target,format)}>
-              {Object.entries(orders).map(([id,name])=><option key={id} value={id}>{name}</option>)}
-            </select></label>
-          </details>}
-        </PreviewDetails>}
+        {preview && report && <ImportOverview preview={preview} platform={platform} report={report} fileCount={fileCount}>
+          {dateReview && dateSelector}
+        </ImportOverview>}
         {picking && <ChatPicker platform={platform} chats={catalog} single={!!emptyChat} selected={selection} change={setSelection} disabled={status!=="idle"}/>}
         {legacy && preview && <label className="check"><input type="checkbox" checked={repair} disabled={status!=="idle"}
           onChange={e=>{setRepair(e.target.checked);prepare(e.target.checked);}}/>Repair legacy text encoding</label>}
-        {(platform==="messenger" || platform==="instagram") && preview && <p>Times shown in {platform==="instagram"?localZone:"UTC"}.{!emptyChat && " Each import creates new conversations."}</p>}
-        {preview && reviews.length>1 && <BatchReview reviews={reviews}/>}
-        {catalog && preview && <div className="flex items-center justify-between">
-          <strong>{emptyChat?<bdi>{title}</bdi>:batchCount+" selected"}</strong>
-          <button type="button" className="btn" disabled={status!=="idle"} onClick={()=>{customTitle.current=false;setPreview(undefined);setReport(undefined);}}>Change selection</button>
+        {catalog && preview && (emptyChat || reviews.length>1) && <div className="selection-review">
+          {emptyChat ? <strong><bdi>{title}</bdi></strong> : <BatchReview reviews={reviews}/>}
+          {changeSelection}
         </div>}
         {file && preview && <>
           {!pinnedChat && platform==="whatsapp" && chats.length>0 && <label>Import into<select ref={targetSelect} value={target} disabled={saving} onChange={e=>{
@@ -338,8 +310,10 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
             <option value="">New conversation</option>
             {chats.map(c=><option value={c.id} key={c.id}>{[info.path(c),info.count(c),info.numbers.has(c.id) && chatDates(c)].filter(Boolean).join(" · ")}</option>)}
           </select></label>}
-          {!emptyChat && !target && batchCount<=1 && <label>Conversation name<input value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/></label>}
-          {!emptyChat && !target && !folder && <p role="status">Choose a destination in {platforms[platform]} for this export.</p>}
+          {!emptyChat && !target && batchCount<=1 && <div>
+            <div className="selection-review"><label htmlFor="import-name">Conversation name</label>{changeSelection}</div>
+            <input id="import-name" value={title} dir="auto" autoComplete="off" spellCheck={false} maxLength={200} required disabled={saving} onChange={e => {customTitle.current=true;setTitle(e.target.value);}}/>
+          </div>}
           {!emptyChat && !target && <label>Destination folder<select ref={folderSelect} required value={folder} disabled={saving} onChange={e => setFolder(e.target.value)}>
               {!folder && <option value="" disabled>Choose a folder</option>}
               {folders.map(f => <option key={f.id} value={f.id}>{info.path(f)}</option>)}
@@ -361,22 +335,18 @@ export function ImportDialog({ items, info, destination, here, currentChat, pinn
             <p>If the chat would exceed backup limits, the merge stops without saving.</p>
           </div>}
           {!!loose.length && !dateRequired && <FileReview files={loose} value={unlinked} change={setUnlinked} disabled={saving}/>}
-          {preview && report && <div className="import-summary">
-            {(report.transcript || report.counts.missing>0 || report.groups.Links>0) && <p>{report.transcript && <bdi>{report.transcript} · </bdi>}{fileCount} {fileCount===1?"file":"files"} · {report.counts.missing} missing · {report.counts.ambiguous} ambiguous · {report.groups.Links} {report.groups.Links===1?"link":"links"}</p>}
-            <p>Estimated space {bytes(estimated)} · {report.available === undefined ? "Storage estimate unavailable" : bytes(report.available) + " estimated available. Device space may be lower."}</p>
-          </div>}
+          {report && <ImportDetails preview={preview} platform={platform} report={report} estimated={estimated}
+            names={[file.name,...parts.map(part=>part.name)]}>
+            {!dateReview && dateSelector}
+          </ImportDetails>}
         </>}
-        <p className="flex gap-2"><LockKeyhole/>Keep the original file. Browser storage can be erased.</p>
+        <p className="import-privacy flex gap-2"><LockKeyhole/>Browser storage can be erased. Keep your original export.</p>
       </div>
       {file && <div className="import-footer flex items-center gap-2">
         {preview && status==="idle" && <>
           {changed ? <p role="alert" className="basis-full">This conversation changed. Close and reopen the import.</p>
-            : pinnedChat ? <p className="destination">{destinationLabel}</p>
-            : <button type="button" className="destination accent" onClick={changeDestination}
-                aria-label={selected ? "To "+destinationPath+" · Change destination" : undefined}>
-              {selected ? destinationLabel :
-                target ? "Choose another conversation" : "Choose a "+platforms[platform]+" folder"}
-              <Pencil/>
+            : !pinnedChat && !selected && <button type="button" className="destination accent" onClick={changeDestination}>
+              {target ? "Choose another conversation" : "Choose a "+platforms[platform]+" folder"}
             </button>}
           {(possibleRepeat || conflicts>0) && <p className="basis-full" role="status">
             {possibleRepeat && "Same file name and size as a previous import. "}

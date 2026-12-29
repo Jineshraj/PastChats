@@ -93,7 +93,7 @@ try {
     assert.ok(await el("header .find-open").isDisabled());
     await tap(".empty-chat .primary");
     await choose(file,platform);
-    await tap(".import-results > details:not(.date-options) summary");
+    await tap(".preview-messages > summary");
     assert.match(await el(".samples").innerText(),stamp);
     await tap(".import-dialog .primary");
     await el(".chat-scroll article").first().waitFor();

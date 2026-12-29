@@ -1793,3 +1793,45 @@ The [candidate check](tests/candidate-browser.mjs) ran against the local unliste
 Neither an Android phone nor an iPhone was available for a physical run. Generated new synthetic phone fixtures and expanded the [device checklist](docs/physical-device-checklist.md). Native pickers, sharing, keyboard and gesture behavior, screen readers, memory pressure, Home Screen storage sharing and real updates remain unverified. The final HTTPS origin and real account export menus also need confirmation. Keep the old site available throughout any approved move.
 
 No commit, push, tag, deployment, indexing change or public launch was performed during Phase 10.
+
+## Phase 11 import experience refinement
+
+### Why the preview felt crowded
+
+An ordinary archive could show a long name twice, the destination twice, a memory benchmark, a storage estimate and several parser diagnostics before a reader could check the conversation. The number of lines in multiline messages looked like an import failure. A high missing attachment count was easy to miss among smaller statistics.
+
+The [shared preview](src/features/import/ImportPreview.tsx) now leads with the selected file, size and Change action. A long filename shortens visually. The full source names are in Import details. Three columns show messages, participants and files, followed by the date range. Messenger retains UTC and Instagram retains the device timezone. The file count follows the existing review choice when unlinked originals are excluded.
+
+The name and destination remain editable for new chats. The footer avoids repeating the selected path. If a file belongs to a different platform from the open folder, the footer still directs the user to the required folder choice. Empty conversations retain their original path and identity. The selected conversation count and Change selection action share a row in multi-chat previews. For a single selected chat, Change selection sits beside its name. The existing controls for merging, duplicate review, legacy encoding, cancellation and unlinked files remain available.
+
+Message samples and participants expand separately from Import details. Details contain source names, link and system counts, the unrecognized count, storage estimates, supported formats and limits. A missing attachment count now has an amber disclosure explaining what can still be imported. Ambiguous matches and unsupported or unreadable files have separate explanations when reported. Counts come from the pre-import inventory. A file that fails during extraction or playback can still change the eventual health report.
+
+### Why WhatsApp produced two different warnings
+
+The [parser](src/core/parsers/whatsapp.ts) already preserved a line without a new header by appending it and its original line ending to the preceding record. The old warning counted each continuation, including blank lines. It did not count failed messages. The new worker response carries the continuation count as a neutral preview note. Header detection, invalid-record preservation and the original text are unchanged. An unusual header that does not resemble a recognized timestamp can still become part of a preceding entry. The synthetic checks cannot establish the exact contents of a private archive.
+
+The original chronology check compared consecutive timestamps across all records. An earlier group creation notice appearing after a later system notice could therefore suggest that the user chose the wrong date order. The parser now also compares valid participant timestamps, even across intervening notices and invalid records. If only system notices cause the reversal and participant timestamps are present, Import details explains that the notices are out of order. A participant reversal still shows Review. A transcript with only system notices still warns if its dates reverse. Every valid timestamp still contributes to the range and day separators. No record is reordered.
+
+Ambiguous dates continue to require an explicit choice. Invalid exports remain blocked, and unrecognized entries remain visible. For a normally ordered WhatsApp export, the manual date selector is under Import details. The worker adds the two preview notes only to the message sent to the dialog. The saved chat schema and portable archive format are unchanged. Existing saved warnings are not rewritten.
+
+### Memory guidance and safety
+
+Before selection, the picker shows a short warning and expandable limits. After selection, the short warning remains for ZIPs or reported media at least 128 MiB, and standalone text or JSON totaling at least 16 MiB. These are display thresholds chosen for this pass. They do not predict memory availability. The earlier 1 GiB test measurement is under file limits. The storage loss reminder remains in the dialog, and insufficient space still blocks saving. No ZIP, quota, worker, privacy or backup limit was relaxed.
+
+### Problems caught while testing
+
+- The first 320 × 290 screenshot put the attachment notice below the visible part of the preview. In short windows the statistic labels now sit beside their values and the file row uses less vertical padding. The test checks the bottom of the warning against the footer and checks the primary button at its touch point.
+- The first multi-chat layout showed the selection count twice. Combining the count and edit action removed the extra row. The Telegram regression initially looked for the old generic button style. It now targets Change selection and checks that both choices survive a return to the picker.
+- An exact text-label lookup timed out on the manual date dropdown. The new test selects the control by its accessible combobox role and name, checks the reprocessed preview and changes the file again to check that previous warnings disappear.
+
+### Local verification
+
+- The unlisted static build and TypeScript check passed. All 83 automated tests passed. The [parser tests](tests/whatsapp.test.mjs) reconstruct the original transcript including CRLF, blank lines, emoji and Malayalam, and cover reversals across malformed and system entries.
+- The [mobile preview test](tests/import-preview-browser.mjs) generated a synthetic 25.6 MiB ZIP in memory with 7,390 messages, six participants, 18 system entries, 37,018 continuation lines, 161 included files and 891 missing references. It checked the visible counts, collapsed diagnostics, manual date override, missing-file explanation, invalid input and replacement of the selected file. It ran offline at 375 × 720, 320 × 568, 568 × 320, 320 × 290 and 1280 × 800. The synthetic files exercise inventory and display, not the validity of actual documents.
+- Chrome touch tests used WhatsApp at 320 px, Telegram at 375 px, Messenger at 360 px and Instagram at 390 px. They covered nested folders, empty conversations, repeated files, scoped backups, selection, reading, landscape and navigation. The 5,000-chat offline library test passed with paged batch review and Unicode lookup.
+- The local candidate restored all four platforms into a fresh browser profile. Message and file hashes, bookmarks and import history matched. Search and gallery checks passed after offline reload with no unexpected application requests. All 38 offline assets matched the build and all 19 staged HTML documents carried noindex.
+- Chrome 159, Firefox 161 and Edge 159 passed the four-platform regression suite including offline reload with the local server stopped. The Chrome accessibility audit reported no violations on the sampled pages and workspace states, including each platform’s preview.
+
+### Remaining limitations
+
+These were local tests with synthetic data and emulated touch screens. Physical Android and iPhone file pickers, screen readers, keyboard resizing and memory pressure still require device checks. On small screens, scroll the dialog body to reach additional options. No commit, push or deployment was made. The live beta and indexing policy remain unchanged pending approval.

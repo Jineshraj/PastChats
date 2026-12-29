@@ -36,11 +36,33 @@
   & .import-dialog details[open] > summary { margin-bottom:4px }
   & .import-dialog .file-picker { padding-block:28px; font-size:15px }
   & .import-dialog .file-picker svg { width:24px; height:24px }
-  & .import-dialog .picked { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; text-align:left; padding:10px 12px; font-size:13px }
+  & .import-dialog .picked { display:flex; align-items:center; gap:10px; text-align:left; padding:8px 12px; font-size:13px; border-style:solid }
   & .import-dialog .picked svg { margin:0; width:16px; height:16px }
-  & .import-dialog .picked strong { flex:1; min-width:100px }
-  & .import-dialog .stats { justify-content:space-between; padding-top:0; border:0; gap:8px }
-  & .import-dialog .stats strong { font-size:15px }
+  & .import-dialog .picked-name { flex:1; min-width:0 }
+  & .import-dialog .picked-name span { font-size:12px; color:var(--muted) }
+  & .import-dialog .file-picker input { margin:0 }
+  & .import-dialog .stats { display:grid; grid-template-columns:1fr 1.25fr 1fr; text-align:center; padding:0; border:0; gap:4px }
+  & .import-dialog .stats strong { font-size:17px; line-height:1.25; font-variant-numeric:tabular-nums }
+  & .import-dialog .stats > div + div { border-left:1px solid var(--line) }
+  & .import-range { margin-top:5px; text-align:center; font-size:13px; color:var(--secondary) }
+  & .import-dialog .import-results > :is(.date-options,.attachment-notice,.import-warnings) { margin-top:8px }
+  & .import-dialog :is(details.date-options,.attachment-notice) > summary {
+    display:flex; align-items:center; width:100%; min-height:40px; padding:6px 9px; gap:7px;
+    background:var(--chrome); border-left:2px solid #be862d; color:var(--ink); font-size:13px }
+  & .import-results summary svg { color:#bd7820 }
+  & .import-results summary span { color:var(--blue); margin-left:auto }
+  & .import-results details[open] summary span { text-decoration:underline }
+  & .import-disclosures { border-block:1px solid var(--line) }
+  & .import-disclosures > details + details { border-top:1px solid var(--line) }
+  & .import-disclosures > details > summary { padding-block:10px; font-size:13px; width:100% }
+  & .import-disclosures > details[open] { padding-bottom:8px }
+  & .import-dialog :is(.file-limits,.import-details,.attachment-notice,.date-options) p { margin-top:6px; font-size:13px }
+  & .import-dialog :is(.import-results,.import-disclosures,.import-privacy) { overflow-wrap:anywhere }
+  & .import-dialog .import-privacy { color:var(--secondary); font-size:12px }
+  & .import-dialog .selection-review { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0 6px }
+  & .import-dialog .selection-review :is(strong,details) { min-width:0; overflow-wrap:anywhere }
+  & .import-dialog .selection-review .batch-review[open] { flex-basis:100% }
+  & .import-dialog .selection-review .change-selection { min-height:40px; font-size:13px; margin-left:auto }
   & .import-dialog p svg { margin-top:3px }
   & .import-dialog .memory-warning { border-left:2px solid #be862d; padding-left:10px }
   & .import-dialog .import-warnings { max-height:18dvh; overflow:auto }
@@ -48,11 +70,11 @@
   & .import-review legend { padding:0 4px; font-weight:500 }
   & .import-review .check { min-height:44px; font-size:13px }
   & .import-review li { font-size:12px; padding:3px 0 }
-  & .import-dialog .date-options select { min-height:44px }
+  & .import-dialog .date-selector { display:block; margin-top:5px; font-size:13px }
+  & .import-dialog .date-selector select { min-height:44px }
   & .import-dialog .import-footer { flex:none; flex-wrap:wrap }
   & .import-footer .destination { display:flex; align-items:center; gap:6px; flex:1 0 100%; min-width:0; font-size:13px }
   & .import-footer button.destination { min-height:34px }
-  & .import-footer .destination strong { min-width:0 }
   & .import-dialog .import-footer span { flex:1; min-width:85px }
   & .import-dialog progress { width:100%; display:block }
   & .chat-tools { flex-shrink:0; min-height:44px; padding-block:4px }
@@ -127,6 +149,9 @@
     & .sheet-items button { min-height:48px; font-size:16px }
     & .sheet-items button svg { width:18px; height:18px }
     & .import-dialog summary { padding-block:8px; font-size:13px }
+    & .import-dialog .import-disclosures > details > summary,
+    & .import-dialog .import-results details > summary { min-height:44px }
+    & .import-dialog .import-body { row-gap:10px }
     & .import-dialog form { max-height:92dvh }
     & .import-dialog form > div { padding:10px 14px }
     & .import-footer button.destination { min-height:40px }
@@ -134,6 +159,12 @@
 }
 @media(max-height:480px) {
   .workspace .import-dialog form > div { padding-block:5px }
+  .workspace .import-dialog .import-body { row-gap:6px }
+  .workspace .import-dialog .picked { padding-block:3px; min-height:44px }
+  .workspace .import-dialog .stats { grid-template-columns:auto auto auto; gap:0 }
+  .workspace .import-dialog .stats strong { display:inline; font-size:13px; margin-right:4px }
+  .workspace .import-dialog .import-range { margin-top:0 }
+  .workspace .import-dialog .import-results > :is(.date-options,.attachment-notice,.import-warnings) { margin-top:4px }
   .workspace .import-dialog .import-footer { max-height:48dvh; overflow:auto; gap:4px }
   .workspace .import-footer button.destination { min-height:32px }
 }

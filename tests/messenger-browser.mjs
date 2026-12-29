@@ -26,8 +26,8 @@ export async function checkMessenger(page,click,audit) {
   await pick([file(older,2),file(recent)]);
   await page.waitForSelector(".import-results");
   assert.match(await page.$eval(".stats",e=>e.innerText),/8/);
-  assert.match(await page.$eval(".import-summary",e=>e.textContent),/4 missing/);
-  await click(".import-results > details > summary");
+  assert.match(await page.$eval(".attachment-notice summary",e=>e.innerText),/4 attachments missing/);
+  await click(".preview-messages > summary");
   await page.waitForFunction(()=>document.querySelector(".samples")?.innerText.includes("മലയാളം 🎉 café 東京"));
   await click(".import-dialog .check input");
   await page.waitForFunction(()=>document.querySelector(".import-warnings")?.innerText.includes("Original text encoding"));
@@ -43,7 +43,9 @@ export async function checkMessenger(page,click,audit) {
   if(audit) await audit("Messenger selection");
   await click(confirm);
   await page.waitForSelector(".import-results");
-  assert.equal(await page.$eval(".import-summary p:first-child",e=>e.textContent),"2 conversations · 4 files · 0 missing · 0 ambiguous · 1 link");
+  assert.equal(await page.$eval(".stats > div:last-child strong",e=>e.textContent),"4");
+  assert.equal(await page.$(".attachment-notice"),null);
+  assert.match(await page.$eval(".import-details",e=>e.textContent),/1 link.*2 conversations/);
   assert.ok(await page.$eval(".import-body",e=>e.scrollWidth<=e.clientWidth+1));
   await capture("preview");
   if(audit) await audit("Messenger preview");

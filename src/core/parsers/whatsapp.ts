@@ -1,5 +1,7 @@
 export type DateOrder = "DMY" | "MDY" | "YMD";
 export type DateChoice = "auto" | DateOrder;
+export type TranscriptNotes = { continued: number; systemDates: boolean };
+export const dateWarning = "Some messages are out of order.";
 
 export interface Message {
   sequence: number;
@@ -126,7 +128,8 @@ export async function parseWhatsApp(file: Blob, choice: DateChoice = "auto", pro
   const participants = new Set<string>();
   const issues: number[] = [];
   let start: number | null = null, end: number | null = null, previous: number | null = null;
-  let system = 0, reversed = 0;
+  let system = 0, reversed = false, participantReversal = false;
+  let previousParticipant: number | null = null;
   for (const entry of messages) {
     const time = parseTime(entry.originalTimestamp, order);
     if (time === null) {
@@ -137,11 +140,15 @@ export async function parseWhatsApp(file: Blob, choice: DateChoice = "auto", pro
       entry.prefix = "";
       continue;
     }
-    if (entry.sender) participants.add(entry.sender);
-    else system++;
+    if (entry.sender) {
+      participants.add(entry.sender);
+      // A historical group notice can sit between two otherwise ordered messages.
+      if (previousParticipant !== null && time < previousParticipant) participantReversal = true;
+      previousParticipant = time;
+    } else system++;
     entry.timestamp = time;
     entry.startsDay = previous === null || Math.floor(previous / 86400000) !== Math.floor(time / 86400000);
-    if (previous !== null && time < previous) reversed++;
+    if (previous !== null && time < previous) reversed = true;
     previous = time;
     start = start === null ? time : Math.min(start, time);
     end = end === null ? time : Math.max(end, time);
@@ -149,18 +156,18 @@ export async function parseWhatsApp(file: Blob, choice: DateChoice = "auto", pro
 
   const warnings: string[] = [];
   const needsChoice = choice === "auto" && votes[order] > 0 && votes[order] === votes[candidates[1]];
-  if (needsChoice) warnings.push("Ambiguous dates. Choose the date order used by the exporting phone. The displayed range is provisional.");
+  if (needsChoice) warnings.push("Dates are ambiguous. The range is provisional.");
   if (start === null) warnings.push("No valid timestamps for this format. Check the date order or choose a WhatsApp text export.");
   if (issues.length) warnings.push(issues.length + (issues.length === 1 ? " unrecognized entry kept verbatim from line " : " unrecognized entries kept verbatim from lines ") + issues.slice(0, 6).join(", ") + (issues.length > 6 ? "…" : "."));
-  if (continued) warnings.push(continued + (continued === 1 ? " line" : " lines") + " without a timestamp kept with the preceding entry. Check multiline messages.");
-  if (reversed) warnings.push("Some dates go backwards. Check the date order. Original message order is preserved.");
+  const systemDates = reversed && !participantReversal && previousParticipant !== null;
+  if (reversed && !systemDates) warnings.push(dateWarning);
   const preview: Preview = {
     count: messages.length, unknown: issues.length, system, participants: [...participants],
     start, end, order, needsChoice, warnings,
     samples: messages.slice(0, 3).map(({ text, sender, originalTimestamp, timestamp }) =>
       ({ text: text.length > 160 ? text.slice(0,160) + "…" : text, sender, originalTimestamp, timestamp })),
   };
-  return { messages, preview };
+  return { messages, preview, notes: { continued, systemDates } };
 }
 
 export const displayDate = new Intl.DateTimeFormat("en-GB", {

@@ -33,7 +33,7 @@ export async function checkTelegram(page,click,audit) {
   await choose(json);
   await page.waitForSelector(".import-results");
   assert.equal(await page.$eval(".import-dialog select",e=>e.value),"telegram");
-  assert.match(await page.$eval(".import-summary",e=>e.textContent),/4 missing/);
+  assert.match(await page.$eval(".attachment-notice summary",e=>e.innerText),/4 attachments missing/);
   assert.equal(await page.$(".date-options"),null);
   await click(primary);
   await page.waitForSelector(".message-text .bold");
@@ -58,7 +58,7 @@ export async function checkTelegram(page,click,audit) {
   assert.match(await page.$eval(".stats",e=>e.innerText),/8/);
   await shot("preview");
   if (audit) await audit("Telegram preview");
-  await click(".import-body button.btn");
+  await click(".import-body .change-selection");
   await page.waitForSelector(".pick-list");
   assert.equal((await page.$$(".pick-list input:checked")).length,2);
   await click(primary);

@@ -92,14 +92,15 @@ try {
       assert.ok(await folderSelect.evaluate(e=>document.activeElement===e));
       await folderSelect.selectOption("telegram");
       assert.ok(await el(primary).isEnabled());
-      assert.equal(await el(".destination bdi").textContent(),"Telegram");
+      assert.equal(await folderSelect.evaluate(e=>e.selectedOptions[0].text),"Telegram");
+      assert.equal(await el(".destination").count(),0);
       await button("Cancel").tap();
     }
     await button("Import here").tap();
     await choose(file,platform);
     assert.equal(await folderSelect.inputValue(),folderId);
-    assert.equal(await el(".destination bdi").textContent(),path);
-    await visible(".destination");
+    assert.equal(await folderSelect.evaluate(e=>e.selectedOptions[0].text),path);
+    assert.equal(await el(".destination").count(),0);
     await visible(primary);
     await checkWidth(".import-body");
     const name=await title.inputValue();
@@ -142,7 +143,7 @@ try {
     await screenshot("preview-"+platform);
     await size(640,320);
     await screenshot("wide-"+platform);
-    await visible(".destination");
+    assert.equal(await folderSelect.evaluate(e=>e.selectedOptions[0].text),path);
     await visible(primary);
     await size(width,568);
     await button("Keep both").tap();

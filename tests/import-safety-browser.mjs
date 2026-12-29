@@ -157,9 +157,9 @@ try {
       await visible("#file-review input");
       await tap("#file-review summary");
       assert.match(await el("#file-review ul").innerText(),/duplicate.jpg/);
-      assert.match(await el(".import-summary").last().innerText(),/11 files/);
+      assert.equal(await el(".stats > div:last-child strong").textContent(),"11");
       await p.getByLabel("Exclude unlinked files").check();
-      assert.match(await el(".import-summary").last().innerText(),/10 files/);
+      assert.equal(await el(".stats > div:last-child strong").textContent(),"10");
       await tap(".import-dialog .primary");
       await el(".chat-scroll article").first().waitFor();
       await tap(".mobile-parent");

@@ -64,7 +64,7 @@ try {
   assert.ok(await el(".import-dialog .primary").isDisabled());
   await el(".date-options select").selectOption("DMY");
   await el(".import-dialog .primary:enabled").waitFor();
-  await el(".import-results > details:not(.date-options) summary").first().click();
+  await el(".preview-messages > summary").click();
   await el(".samples").waitFor();
   await button("Cancel").click();
   const lines=Array.from({length:3400},(_,i)=>"23/09/2025, 14:20 - Alex: Reading "+i+" 🌻 "+("മലയാളം ".repeat(i%11))).join("\n");

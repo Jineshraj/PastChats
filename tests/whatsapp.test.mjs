@@ -1,11 +1,41 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
+import { dateWarning, parseWhatsApp } from "../src/core/parsers/whatsapp.ts";
 
 const parse = (text, order) => parseWhatsApp(new Blob([text]), order);
 const fixture = name => readFile(new URL("./fixtures/" + name + ".txt", import.meta.url), "utf8");
 const original = rows => rows.map(m => m.prefix + m.text + m.ending).join("");
+
+test("long multiline messages and historical group notices remain intact without a date alarm",async()=>{
+  const text=[
+    "31/12/2025, 22:13 - Chat encryption notice",
+    "02/08/2025, 22:41 - Group created",
+    "01/01/2026, 23:24 - Noor: Team lineup 🌻",
+    ...Array.from({length:37018},(_,i)=>i%7 ? "⚽ ടീം "+i : ""),
+    "24/12/2026, 12:01 - Alex: New message"
+  ].join("\r\n");
+  const {messages,preview,notes}=await parse(text);
+  assert.deepEqual(notes,{continued:37018,systemDates:true});
+  assert.deepEqual(preview.warnings,[]);
+  assert.equal(preview.start,Date.UTC(2025,7,2,22,41));
+  assert.equal(preview.count,4);
+  assert.equal(preview.system,2);
+  assert.equal(messages[3].line,37022);
+  assert.equal(original(messages),text);
+});
+
+test("a participant reversal remains visible even across system and malformed entries",async()=>{
+  const text=["[28/02/2026, 10:10] Noor: First","[01/02/2026, 11:00] Notice",
+    "[30/02/2026, 11:00] Noor: Invalid","[27/02/2026, 11:01] Alex: Last"].join("\n");
+  const {messages,preview,notes}=await parse(text);
+  assert.ok(preview.warnings.includes(dateWarning));
+  assert.equal(notes.systemDates,false);
+  assert.equal(preview.unknown,1);
+  assert.equal(original(messages),text);
+  const systemOnly=await parse("28/02/2026, 11:00 - Notice\n26/02/2026, 12:01 - Group created");
+  assert.ok(systemOnly.preview.warnings.includes(dateWarning));
+});
 
 test("Android 12-hour, narrow spaces, notifications, Malayalam and emoji", async () => {
   const text = (await fixture("android")).replace(/\r?\n/g,"\r\n");

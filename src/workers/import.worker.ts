@@ -143,7 +143,7 @@ self.onmessage = async ({ data }: MessageEvent<ImportRequest>) => {
       // Let the user remove unlinked files before the final quota check.
       inventory.available=storageCheck(spaceWithout(estimated,files),await estimate());
       parseTime = performance.now()-started;
-      send({ type:"preview", preview:parsed.preview, report:report(inventory),merge,files });
+      send({ type:"preview", preview:{...parsed.preview,notes:parsed.notes}, report:report(inventory),merge,files });
     } else if (data.type==="select") {
       await choose(data.selection,data.repair);
       parseTime+=performance.now()-started;
